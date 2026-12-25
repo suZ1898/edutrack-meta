@@ -1209,7 +1209,7 @@
 
 <!-- PRO FORMA UPLOAD MODAL -->
 <div class="modal-overlay" id="modal-upload-proforma">
-  <div class="modal" style="max-width:580px">
+  <div class="modal" style="max-width:860px">
     <div class="modal-header"><h3>Setup Assessment Structure</h3><button class="modal-close" onclick="closeModal('modal-upload-proforma')">✕</button></div>
     <p class="text-sm" style="margin-bottom:12px">Define the assessment structure for each subject based on your course pro forma. These will be created as gradebook entries automatically.</p>
 
@@ -1236,6 +1236,14 @@
       <div id="proforma-extract-status" style="display:none;margin-top:8px;font-size:12px"></div>
     </div>
 
+    <!-- Copy from a previous structure -->
+    <div style="display:flex;gap:6px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+      <span style="font-size:12px;font-weight:600">Salin struktur dari:</span>
+      <select id="pf-copy-src" style="flex:1;min-width:180px;padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--radius);font-size:12px;background:var(--bg2);color:var(--text)"></select>
+      <button class="btn-sm" onclick="copyProformaFrom()">Salin</button>
+    </div>
+    <div class="text-xs" style="margin:-4px 0 10px;color:var(--text3)">Peraturan tetap: Coursework 60% + Final 40%. Item dengan nama Kumpulan yang sama (cth. Lab, Tutorial) berkongsi berat kumpulan.</div>
+
     <!-- Manual entry table -->
     <div style="margin-bottom:8px">
       <div class="flex-between mb8">
@@ -1244,15 +1252,29 @@
       </div>
       <div id="proforma-rows" style="display:flex;flex-direction:column;gap:6px"></div>
       <div class="flex-between" style="margin-top:8px;padding:8px 10px;background:var(--bg3);border-radius:var(--radius)">
-        <span class="text-sm">Total weight</span>
+        <span class="text-sm">Jumlah berat</span>
         <strong id="proforma-total" style="font-size:13px">0%</strong>
       </div>
+      <div id="proforma-groups" style="margin-top:10px;padding:10px;border:0.5px dashed var(--border);border-radius:var(--radius)"></div>
     </div>
 
     <div id="proforma-preview" style="display:none"></div>
     <div class="modal-footer">
       <button class="btn-sm" onclick="closeModal('modal-upload-proforma')">Cancel</button>
       <button class="btn-sm primary" id="proforma-confirm-btn" onclick="confirmProforma()">Apply to Gradebook</button>
+    </div>
+  </div>
+</div>
+
+<!-- GRADE SCALE MODAL -->
+<div class="modal-overlay" id="modal-grade-scale">
+  <div class="modal" style="max-width:440px">
+    <div class="modal-header"><h3>Skala Gred</h3><button class="modal-close" onclick="closeModal('modal-grade-scale')">✕</button></div>
+    <p class="text-sm" style="margin-bottom:10px">Lalai: skala UPSI peringkat Sarjana Muda. Markah dibundarkan kepada nombor bulat sebelum gred ditentukan.</p>
+    <div id="grade-scale-rows" style="display:flex;flex-direction:column;gap:6px"></div>
+    <div class="modal-footer">
+      <button class="btn-sm" onclick="resetGradeScale()">Set semula ke UPSI</button>
+      <button class="btn-sm primary" onclick="saveGradeScale()">Simpan</button>
     </div>
   </div>
 </div>
@@ -1652,9 +1674,64 @@ function getSortedStudents(subject){
   });
 }
 function getAssessment(id){return DB.assessments.find(a=>a.id===id)}
+// Unique id generator. Old code used a slice of Date.now()+Math.random() which, inside a loop, gave
+// every item the same id (the first chars come from the timestamp). Counter + random suffix avoids that.
+let _uidSeq=0;
+function uid(prefix){_uidSeq=(_uidSeq+1)%46656;return (prefix||'a')+Date.now().toString(36)+_uidSeq.toString(36)+Math.random().toString(36).slice(2,5);}
+// One-time repair: if several assessments share one id (old bug), keep the id (and so all saved scores)
+// on the Test/Mid-Term item and give the others fresh ids. Scores are never moved or changed.
+function repairAssessmentIds(){
+  try{
+    if(!Array.isArray(DB.assessments))return false;
+    const groups={};
+    DB.assessments.forEach(a=>{(groups[a.id]=groups[a.id]||[]).push(a);});
+    let changed=0;
+    Object.keys(groups).forEach(id=>{
+      const g=groups[id]; if(g.length<2)return;
+      let keeper=g.find(a=>/mid|test|ujian/i.test(a.title||''))||g[0];
+      let n=0;g.forEach(a=>{if(a!==keeper){n++;a.id=id+'_'+n;changed++;}}); // deterministic, so every device repairs identically
+      console.warn('EduTrack: repaired shared assessment id',id,'— kept on',keeper.title);
+    });
+    if(changed)console.warn('EduTrack: '+changed+' assessment id(s) repaired');
+    return changed>0;
+  }catch(e){console.error('repairAssessmentIds failed',e);return false;}
+}
 function getScore(matric,assessId){const s=DB.scores[matric];return s?s[assessId]:null}
 function setScore(matric,assessId,val){if(!DB.scores[matric])DB.scores[matric]={};DB.scores[matric][assessId]=val}
-function getGradeLetter(pct){if(pct>=90)return'A+';if(pct>=80)return'A';if(pct>=75)return'A-';if(pct>=70)return'B+';if(pct>=65)return'B';if(pct>=60)return'B-';if(pct>=55)return'C+';if(pct>=50)return'C';if(pct>=45)return'C-';if(pct>=40)return'D';return'F'}
+/* ── UPSI grade scale (Kaedah UPSI Perkara Akademik Sarjana Muda, Jadual 3). Editable via DB.gradeScale ── */
+const UPSI_GRADE_SCALE=[
+  {min:80,grade:'A',gp:4.00},{min:75,grade:'A-',gp:3.75},{min:70,grade:'B+',gp:3.50},
+  {min:65,grade:'B',gp:3.00},{min:60,grade:'B-',gp:2.75},{min:55,grade:'C+',gp:2.50},
+  {min:50,grade:'C',gp:2.00},{min:45,grade:'C-',gp:1.75},{min:40,grade:'D+',gp:1.50},
+  {min:35,grade:'D',gp:1.00},{min:0,grade:'F',gp:0.00}
+];
+const CW_TOTAL=60, FINAL_TOTAL=40; // fixed split: 60% coursework, 40% final exam
+function getGradeScale(){const g=(typeof DB!=='undefined'&&DB)?DB.gradeScale:null;return(Array.isArray(g)&&g.length)?g:UPSI_GRADE_SCALE}
+function gradeRow(pct){const sc=getGradeScale().slice().sort((a,b)=>b.min-a.min);const p=Math.round(pct);for(const r of sc){if(p>=r.min)return r}return sc[sc.length-1]}
+function getGradeLetter(pct){return gradeRow(pct).grade}
+function getGradePoint(pct){return gradeRow(pct).gp}
+function fmtN(n){return String(Math.round((parseFloat(n)||0)*100)/100)}
+function assessCat(a){
+  if(a&&(a.cat==='cw'||a.cat==='final'))return a.cat;
+  return(/final/i.test(a.type||'')||/peperiksaan akhir|final exam/i.test(a.title||''))?'final':'cw';
+}
+function assessHasScores(id){return Object.keys(DB.scores||{}).some(m=>{const v=DB.scores[m]&&DB.scores[m][id];return v!==null&&v!==undefined&&v!==''})}
+/* Scores counted "setakat yang ada": only assessments with a mark contribute */
+function computeGrades(matric,subject){
+  const as=DB.assessments.filter(a=>a.subject===subject);
+  let cw=0,fin=0,cwA=0,finA=0,cwAll=0,finAll=0,missing=0;
+  as.forEach(a=>{
+    const w=parseFloat(a.weight)||0,cat=assessCat(a);
+    if(cat==='final')finAll+=w;else cwAll+=w;
+    const sc=getScore(matric,a.id);
+    if(sc===null||sc===undefined||sc===''){missing++;return}
+    const e=(sc/(a.maxScore||100))*w;
+    if(cat==='final'){fin+=e;finA+=w}else{cw+=e;cwA+=w}
+  });
+  const earned=cw+fin,assessed=cwA+finA;
+  return{cw,fin,cwA,finA,cwAll,finAll,earned,assessed,all:cwAll+finAll,missing,count:as.length,
+    complete:as.length>0&&missing===0,pctSoFar:assessed>0?earned/assessed*100:null};
+}
 function getGradeColor(pct){if(pct>=70)return'green';if(pct>=50)return'amber';return'red'}
 
 // ── SUBJECT HELPERS — driven by DB.lecturer.subjects ──────
@@ -2444,8 +2521,19 @@ function renderGradebook(subject){
   const as=DB.assessments.filter(a=>a.subject===subject);
   if(!as.length){document.getElementById('gradebook-content').innerHTML='<p class="text-sm" style="padding:1rem">No assessments set up yet. Upload a Pro Forma or add assessments manually.</p>';return;}
 
+  // Rules strip: fixed 60/40 check + grade scale button
+  const _cwAll=as.filter(a=>assessCat(a)==='cw').reduce((x,a)=>x+(parseFloat(a.weight)||0),0);
+  const _finAll=as.filter(a=>assessCat(a)==='final').reduce((x,a)=>x+(parseFloat(a.weight)||0),0);
+  const _okSplit=Math.abs(_cwAll-CW_TOTAL)<0.01&&Math.abs(_finAll-FINAL_TOTAL)<0.01;
+  let html=`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;font-size:12px">
+    <span class="badge ${_okSplit?'green':'red'}">Coursework ${fmtN(_cwAll)}/${CW_TOTAL}% · Final ${fmtN(_finAll)}/${FINAL_TOTAL}%</span>
+    ${_okSplit?'':`<span style="color:var(--red)">⚠ Berat tak ikut 60/40 — betulkan di Edit Structure</span>`}
+    <span style="color:var(--text3)">Markah dikira setakat yang ada · skala gred UPSI</span>
+    <button class="btn-sm" style="margin-left:auto" onclick="openGradeScaleEditor()">Skala gred</button>
+  </div>`;
+
   // Build header — two rows like the screenshot
-  let html=`<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px">
+  html+=`<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px">
     <thead>
       <tr style="background:var(--bg3)">
         <th rowspan="2" style="padding:8px 12px;border:0.5px solid var(--border);text-align:left;font-size:11px;font-weight:600;color:var(--text3);white-space:nowrap;position:sticky;left:0;background:var(--bg3)">MATRIC</th>
@@ -2454,16 +2542,18 @@ function renderGradebook(subject){
   as.forEach(a=>{
     html+=`<th colspan="2" style="padding:8px 12px;border:0.5px solid var(--border);text-align:center;font-size:11px;font-weight:600;color:var(--text);text-transform:uppercase;background:var(--bg3)">${a.title}</th>`;
   });
-  html+=`<th colspan="2" style="padding:8px 12px;border:0.5px solid var(--border);text-align:center;font-size:11px;font-weight:700;color:var(--blue);background:var(--blue-bg)">TOTAL</th></tr>`;
+  html+=`<th colspan="4" style="padding:8px 12px;border:0.5px solid var(--border);text-align:center;font-size:11px;font-weight:700;color:var(--blue);background:var(--blue-bg)">KESELURUHAN (setakat ini)</th></tr>`;
 
   // Sub-header row: /maxScore and /weight%
   html+=`<tr style="background:var(--bg3)">`;
   as.forEach(a=>{
     html+=`<th style="padding:4px 10px;border:0.5px solid var(--border);text-align:center;font-size:11px;color:var(--text3);font-weight:500">/${a.maxScore}</th>`;
-    html+=`<th style="padding:4px 10px;border:0.5px solid var(--border);text-align:center;font-size:11px;color:var(--amber);font-weight:600">/${a.weight}%</th>`;
+    html+=`<th style="padding:4px 10px;border:0.5px solid var(--border);text-align:center;font-size:11px;color:var(--amber);font-weight:600">/${fmtN(a.weight)}%</th>`;
   });
-  html+=`<th style="padding:4px 10px;border:0.5px solid var(--border);text-align:center;font-size:11px;color:var(--text3);font-weight:500">/100%</th>`;
-  html+=`<th style="padding:4px 10px;border:0.5px solid var(--border);text-align:center;font-size:11px;color:var(--blue);font-weight:600">Grade</th>`;
+  html+=`<th style="padding:4px 10px;border:0.5px solid var(--border);text-align:center;font-size:11px;color:var(--text3);font-weight:500">Coursework /${fmtN(_cwAll)}</th>`;
+  html+=`<th style="padding:4px 10px;border:0.5px solid var(--border);text-align:center;font-size:11px;color:var(--text3);font-weight:500">Final /${fmtN(_finAll)}</th>`;
+  html+=`<th style="padding:4px 10px;border:0.5px solid var(--border);text-align:center;font-size:11px;color:var(--text3);font-weight:500">Total /${fmtN(_cwAll+_finAll)}</th>`;
+  html+=`<th style="padding:4px 10px;border:0.5px solid var(--border);text-align:center;font-size:11px;color:var(--blue);font-weight:600">Gred</th>`;
   html+=`</tr></thead><tbody>`;
 
   // Data rows
@@ -2477,14 +2567,9 @@ function renderGradebook(subject){
         ${cg?`<span class="badge blue" style="font-family:var(--mono);font-size:10px;margin-left:4px">${cg}</span>`:''}
       </td>`;
 
-    let totalWeighted=0;
-    let totalPossible=0;
-    let allScored=true;
-
     as.forEach(a=>{
       const sc=getScore(s.matric,a.id);
       const hasScore=sc!==null&&sc!==undefined;
-      if(!hasScore)allScored=false;
       // Raw mark cell — editable input
       html+=`<td style="padding:4px 8px;border:0.5px solid var(--border);text-align:center">
         <input class="score-input" type="number" value="${hasScore?sc:''}" placeholder="—" min="0" max="${a.maxScore}"
@@ -2493,24 +2578,29 @@ function renderGradebook(subject){
       </td>`;
       // Weighted % cell
       if(hasScore){
-        const weighted=Math.round((sc/a.maxScore)*a.weight*10)/10;
-        totalWeighted+=weighted;
-        totalPossible+=a.weight;
-        const wPct=Math.round(weighted*10)/10;
-        html+=`<td style="padding:4px 8px;border:0.5px solid var(--border);text-align:center;font-size:12px;font-weight:500;color:var(--amber)">${wPct.toFixed(1)}</td>`;
+        const wPct=Math.round((sc/a.maxScore)*a.weight*100)/100;
+        html+=`<td style="padding:4px 8px;border:0.5px solid var(--border);text-align:center;font-size:12px;font-weight:500;color:var(--amber)">${fmtN(wPct)}</td>`;
       } else {
-        totalPossible+=a.weight;
         html+=`<td style="padding:4px 8px;border:0.5px solid var(--border);text-align:center;color:var(--text3)">—</td>`;
       }
     });
 
-    // Total columns
-    const totalPct=totalPossible>0?Math.round(totalWeighted/totalPossible*100*10)/10:null;
-    const displayTotal=allScored&&totalWeighted>0?totalWeighted.toFixed(1)+'%':'—';
-    const grade=allScored&&totalWeighted>0?getGradeLetter(totalWeighted):'—';
-    const gradeColor=allScored&&totalWeighted>0?getGradeColor(totalWeighted):'gray';
-    html+=`<td style="padding:8px 12px;border:0.5px solid var(--border);text-align:center;font-weight:600;color:${allScored&&totalWeighted>0?'var(--blue)':'var(--text3)'}">${displayTotal}</td>`;
-    html+=`<td style="padding:8px 12px;border:0.5px solid var(--border);text-align:center"><span class="badge ${gradeColor}">${grade}</span></td>`;
+    // Subtotals, total and UPSI grade — counted setakat yang ada
+    const G=computeGrades(s.matric,subject);
+    const cellS='padding:8px 12px;border:0.5px solid var(--border);text-align:center;';
+    html+=`<td style="${cellS}font-weight:500">${G.cwA>0?G.cw.toFixed(1):'<span style="color:var(--text3)">—</span>'}</td>`;
+    html+=`<td style="${cellS}font-weight:500">${G.finA>0?G.fin.toFixed(1):'<span style="color:var(--text3)">—</span>'}</td>`;
+    html+=`<td style="${cellS}font-weight:600;color:${G.assessed>0?'var(--blue)':'var(--text3)'}" title="Dinilai ${fmtN(G.assessed)}% daripada ${fmtN(G.all)}%">${G.assessed>0?G.earned.toFixed(1):'—'}</td>`;
+    if(G.pctSoFar!==null){
+      const gr=gradeRow(G.pctSoFar);
+      html+=`<td style="${cellS}" title="Gred dikira daripada ${G.pctSoFar.toFixed(1)}% markah yang sudah dinilai · mata gred ${gr.gp.toFixed(2)}">
+        <span class="badge ${getGradeColor(G.pctSoFar)}">${gr.grade}</span>
+        <div style="font-size:10px;color:var(--text3);margin-top:2px">${G.pctSoFar.toFixed(1)}%</div>
+        ${G.complete?'':`<div style="font-size:10px;color:var(--amber)">belum lengkap · ${fmtN(G.assessed)}/${fmtN(G.all)}%</div>`}
+      </td>`;
+    } else {
+      html+=`<td style="${cellS}"><span class="badge gray">—</span></td>`;
+    }
     html+=`</tr>`;
   });
 
@@ -2569,11 +2659,11 @@ function addAssessment(){
   const type=document.getElementById('new-assess-type').value.trim()||'Assignment';
   const title=document.getElementById('new-assess-title').value;
   const max=parseInt(document.getElementById('new-assess-max').value)||100;
-  const weight=parseInt(document.getElementById('new-assess-weight').value)||10;
+  const weight=parseFloat(document.getElementById('new-assess-weight').value)||10;
   const due=document.getElementById('new-assess-due').value;
   const qbId=document.getElementById('new-assess-qb-link')?.value||'';
   if(!title){toast('Please enter a title');return;}
-  const id='a'+(DB.assessments.length+1);
+  const id=uid('a');
   const newAssess={id,subject:subj,type,title,maxScore:max,weight,due,
     requiresUpload:isUploadableType(type),
     qbQuizId:qbId||null
@@ -3786,7 +3876,7 @@ function saveEditAssessment(){
   a.type=document.getElementById('edit-assess-type').value.trim()||'Assignment';
   a.title=title;
   a.maxScore=newMax;
-  a.weight=parseInt(document.getElementById('edit-assess-weight').value)||a.weight;
+  a.weight=parseFloat(document.getElementById('edit-assess-weight').value)||a.weight;
   a.due=document.getElementById('edit-assess-due').value;
   a.requiresUpload=isUploadableType(a.type);
   a.qbQuizId=document.getElementById('edit-assess-qb-link').value||null;
@@ -4327,7 +4417,11 @@ function openModal(id,data){
         pSel.value=_editingProformaSubject;
         pSel.disabled=true;
       }
-      if(record){
+      const _subAssess=DB.assessments.filter(a=>a.subject===_editingProformaSubject);
+      if(_subAssess.length){
+        // Build rows from the live assessments and remember each one's id (aid) so Save matches by id, not by name
+        _proformaRows=_subAssess.map((a,i)=>({id:'prow_edit'+i+'_'+Date.now(),aid:a.id,name:a.title,nameMs:a.titleMs||'',percentage:a.weight,type:a.type,maxScore:a.maxScore||100,cat:assessCat(a),group:a.group||''}));
+      } else if(record){
         _proformaRows=record.items.map((item,i)=>({...item,id:'prow_edit'+i+'_'+Date.now(),maxScore:item.maxScore||100}));
       }
       renderProformaRows();
@@ -4584,69 +4678,211 @@ function onProformaSubjectChange(subj){
   renderProformaRows();
 }
 
+function rowCatGuess(r){return(/final/i.test(r.type||'')||/akhir|final/i.test(r.name||''))?'final':'cw'}
+
 function addProformaRow(){
-  _proformaRows.push({id:'prow'+Date.now(),name:'',nameMs:'',percentage:0,type:'Assignment'});
+  _proformaRows.push({id:'prow'+Date.now(),name:'',nameMs:'',percentage:0,type:'Assignment',cat:'cw',group:'',maxScore:100});
   renderProformaRows();
 }
 
 function removeProformaRow(id){
+  const row=_proformaRows.find(r=>r.id===id);
+  if(row&&row.aid&&assessHasScores(row.aid)){
+    toast('Item ini sudah ada markah — tak boleh dipadam di sini (markah dilindungi)');
+    return;
+  }
   _proformaRows=_proformaRows.filter(r=>r.id!==id);
   renderProformaRows();
 }
 
+const _pfInp='padding:7px 6px;border:0.5px solid var(--border);border-radius:var(--radius);font-family:var(--font);font-size:12px;background:var(--bg2);color:var(--text);outline:none;width:100%;box-sizing:border-box';
+const _pfGrid='display:grid;grid-template-columns:1.4fr 1fr 0.9fr 88px 66px 76px auto;gap:6px;align-items:center';
+let _pfGroupW={};
+
 function renderProformaRows(){
-  const types=['Quiz','Assignment','Lab Report','Midterm Exam','Final Exam','Project','Practical','Presentation','Online Quiz','Practical Report'];
+  const types=['Mid-Term Test','Quiz','Assignment','Tutorial','Lab Report','Midterm Exam','Final Exam','Project','Practical','Presentation','Online Quiz','Practical Report'];
   const container=document.getElementById('proforma-rows');
   if(!container)return;
-  // Column headers
-  const headerHTML=`<div style="display:grid;grid-template-columns:1fr 1fr 70px 70px auto;gap:6px;align-items:center;padding:0 0 4px">
-    <span style="font-size:11px;font-weight:600;color:var(--text3)">ASSESSMENT NAME</span>
-    <span style="font-size:11px;font-weight:600;color:var(--text3)">TYPE</span>
-    <span style="font-size:11px;font-weight:600;color:var(--text3);text-align:center">MAX MARKS</span>
-    <span style="font-size:11px;font-weight:600;color:var(--text3);text-align:center">WEIGHT %</span>
-    <span></span>
-  </div>`;
+  _proformaRows.forEach(r=>{if(!r.cat)r.cat=rowCatGuess(r);if(r.group===undefined)r.group='';});
+  _pfGroupW={};
+  const h=t=>`<span style="font-size:11px;font-weight:600;color:var(--text3)">${t}</span>`;
+  const headerHTML=`<div style="${_pfGrid};padding:0 0 4px">${h('ASSESSMENT NAME')}${h('TYPE')}${h('GROUP')}${h('CATEGORY')}<span style="font-size:11px;font-weight:600;color:var(--text3);text-align:center">MAX MARKS</span><span style="font-size:11px;font-weight:600;color:var(--text3);text-align:center">WEIGHT %</span><span></span></div>`;
+  const esc=v=>String(v==null?'':v).replace(/"/g,'&quot;');
   container.innerHTML=headerHTML+_proformaRows.map(r=>`
-    <div style="display:grid;grid-template-columns:1fr 1fr 70px 70px auto;gap:6px;align-items:center" id="prow-${r.id}">
-      <input type="text" value="${r.name}" placeholder="Assessment name"
-        style="padding:7px 9px;border:0.5px solid var(--border);border-radius:var(--radius);font-family:var(--font);font-size:12px;background:var(--bg2);color:var(--text);outline:none"
-        onchange="updateProformaRow('${r.id}','name',this.value)"/>
+    <div style="${_pfGrid}" id="prow-${r.id}">
+      <input type="text" value="${esc(r.name)}" placeholder="Assessment name" style="${_pfInp}" onchange="updateProformaRow('${r.id}','name',this.value)"/>
       <div>
-        <input type="text" value="${r.type}" placeholder="Type" list="pf-type-options-${r.id}"
-          style="width:100%;padding:7px 9px;border:0.5px solid var(--border);border-radius:var(--radius);font-family:var(--font);font-size:12px;background:var(--bg2);color:var(--text);outline:none"
-          onchange="updateProformaRow('${r.id}','type',this.value)"/>
-        <datalist id="pf-type-options-${r.id}">
-          ${types.map(t=>`<option value="${t}">`).join('')}
-        </datalist>
+        <input type="text" value="${esc(r.type)}" placeholder="Type" list="pf-type-options-${r.id}" style="${_pfInp}" onchange="updateProformaRow('${r.id}','type',this.value)"/>
+        <datalist id="pf-type-options-${r.id}">${types.map(t=>`<option value="${t}">`).join('')}</datalist>
       </div>
-      <input type="number" value="${r.maxScore||100}" min="1"
-        title="Max marks for this assessment"
-        style="width:100%;padding:7px 6px;border:0.5px solid var(--border);border-radius:var(--radius);font-family:var(--mono);font-size:12px;text-align:center;background:var(--bg2);color:var(--text);outline:none"
-        onchange="updateProformaRow('${r.id}','maxScore',parseInt(this.value)||100)"/>
-      <div style="display:flex;align-items:center;gap:3px">
-        <input type="number" value="${r.percentage}" min="0" max="100"
-          style="width:100%;padding:7px 6px;border:0.5px solid var(--border);border-radius:var(--radius);font-family:var(--mono);font-size:12px;text-align:center;background:var(--bg2);color:var(--text);outline:none"
-          onchange="updateProformaRow('${r.id}','percentage',parseInt(this.value)||0)"/>
-        <span style="font-size:12px;color:var(--text3)">%</span>
-      </div>
+      <input type="text" value="${esc(r.group)}" placeholder="cth. Lab" style="${_pfInp}" onchange="updateProformaRow('${r.id}','group',this.value)"/>
+      <select style="${_pfInp}" onchange="updateProformaRow('${r.id}','cat',this.value)">
+        <option value="cw" ${r.cat==='cw'?'selected':''}>Coursework</option>
+        <option value="final" ${r.cat==='final'?'selected':''}>Final</option>
+      </select>
+      <input type="number" value="${r.maxScore||100}" min="1" title="Max marks" style="${_pfInp};font-family:var(--mono);text-align:center" onchange="updateProformaRow('${r.id}','maxScore',parseFloat(this.value)||100)"/>
+      <input type="number" value="${r.percentage}" min="0" step="0.01" style="${_pfInp};font-family:var(--mono);text-align:center" onchange="updateProformaRow('${r.id}','percentage',parseFloat(this.value)||0)"/>
       <button class="btn-sm danger" style="padding:4px 8px;font-size:11px" onclick="removeProformaRow('${r.id}')">✕</button>
     </div>`).join('');
   updateProformaTotal();
+  renderProformaGroups();
+  refreshProformaCopyOptions();
 }
 
 function updateProformaRow(id,field,val){
   const row=_proformaRows.find(r=>r.id===id);
   if(row)row[field]=val;
-  updateProformaTotal();
+  if(field==='percentage'||field==='cat'||field==='group'||field==='type'){_pfGroupW={};updateProformaTotal();renderProformaGroups();}
+  else updateProformaTotal();
+}
+
+function pfSums(){
+  let cw=0,fin=0;
+  _proformaRows.forEach(r=>{const w=parseFloat(r.percentage)||0;if((r.cat||rowCatGuess(r))==='final')fin+=w;else cw+=w;});
+  return{cw,fin,total:cw+fin};
 }
 
 function updateProformaTotal(){
-  const total=_proformaRows.reduce((a,r)=>a+(parseInt(r.percentage)||0),0);
+  const S=pfSums();
   const el=document.getElementById('proforma-total');
-  if(el){
-    el.textContent=total+'%';
-    el.style.color=total===100?'var(--green)':total>100?'var(--red)':'var(--amber)';
+  if(!el)return;
+  const okCw=Math.abs(S.cw-CW_TOTAL)<0.01,okFin=Math.abs(S.fin-FINAL_TOTAL)<0.01;
+  const c=ok=>ok?'var(--green)':'var(--red)';
+  el.innerHTML=`<span style="color:${c(okCw)}">Coursework ${fmtN(S.cw)}/${CW_TOTAL}</span> · <span style="color:${c(okFin)}">Final ${fmtN(S.fin)}/${FINAL_TOTAL}</span> · <span>Jumlah ${fmtN(S.total)}/100</span>`;
+}
+
+function pfGroups(){
+  const map=new Map();
+  _proformaRows.forEach(r=>{
+    const cat=r.cat||rowCatGuess(r);
+    const g=(r.group||'').trim();
+    const key=g?cat+'|'+g:'single|'+r.id;
+    if(!map.has(key))map.set(key,{key,cat,label:g||(r.name||'(tiada nama)'),rows:[]});
+    map.get(key).rows.push(r);
+  });
+  return[...map.values()];
+}
+
+function renderProformaGroups(){
+  const el=document.getElementById('proforma-groups');
+  if(!el)return;
+  const groups=pfGroups();
+  if(!groups.length){el.innerHTML='';return;}
+  const line=g=>{
+    const cur=g.rows.reduce((a,r)=>a+(parseFloat(r.percentage)||0),0);
+    return`<div style="display:grid;grid-template-columns:1fr 80px;gap:6px;align-items:center;margin-bottom:4px">
+      <span style="font-size:12px">${g.label.replace(/</g,'&lt;')} <span style="color:var(--text3)">· ${g.rows.length} item${g.cat==='final'?' · Final':''}</span></span>
+      <input type="number" step="0.01" min="0" value="${fmtN(cur)}" style="${_pfInp};font-family:var(--mono);text-align:center" onchange="_pfGroupW['${g.key.replace(/'/g,"\\'")}']=parseFloat(this.value)||0"/>
+    </div>`;
+  };
+  el.innerHTML=`<div style="font-size:12px;font-weight:600;margin-bottom:6px">Agih berat mengikut kumpulan (jumlah % setiap kumpulan)</div>
+    ${groups.map(line).join('')}
+    <div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap">
+      <span style="font-size:12px">Dalam kumpulan:</span>
+      <select id="pf-dist-mode" style="padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--radius);font-size:12px;background:var(--bg2);color:var(--text)">
+        <option value="equal">Berat sama rata</option>
+        <option value="marks">Ikut markah maksimum</option>
+      </select>
+      <button class="btn-sm" onclick="distributeProformaWeights()">Agih berat</button>
+    </div>`;
+}
+
+function distributeProformaWeights(){
+  const mode=document.getElementById('pf-dist-mode')?.value||'equal';
+  pfGroups().forEach(g=>{
+    const cur=g.rows.reduce((a,r)=>a+(parseFloat(r.percentage)||0),0);
+    const w=_pfGroupW[g.key]!==undefined?_pfGroupW[g.key]:cur;
+    const basis=g.rows.map(r=>mode==='marks'?(parseFloat(r.maxScore)||0):1);
+    const sum=basis.reduce((a,b)=>a+b,0)||1;
+    let used=0;
+    g.rows.forEach((r,i)=>{
+      if(i===g.rows.length-1){r.percentage=Math.round((w-used)*100)/100;}
+      else{r.percentage=Math.round(w*basis[i]/sum*100)/100;used+=r.percentage;}
+    });
+  });
+  const keep=_pfGroupW;
+  renderProformaRows();
+  toast('✓ Berat diagih — semak jumlah 60/40 sebelum Apply');
+}
+
+function refreshProformaCopyOptions(){
+  const sel=document.getElementById('pf-copy-src');
+  if(!sel)return;
+  const prev=sel.value;
+  const cur=document.getElementById('proforma-subject')?.value;
+  let opts='<option value="">— pilih semester / subjek —</option>';
+  (DB.semesterArchives||[]).slice().reverse().forEach(arc=>{
+    const codes=[...new Set((arc.assessments||[]).map(a=>a.subject))];
+    codes.forEach(code=>{
+      const n=(arc.assessments||[]).filter(a=>a.subject===code).length;
+      opts+=`<option value="arc:${arc.id}:${code}">${arc.semester} · ${code} (${n} item)</option>`;
+    });
+  });
+  [...new Set(DB.assessments.map(a=>a.subject))].filter(c=>c!==cur).forEach(code=>{
+    const n=DB.assessments.filter(a=>a.subject===code).length;
+    opts+=`<option value="cur:${code}">Semester ini · ${code} (${n} item)</option>`;
+  });
+  sel.innerHTML=opts;
+  if([...sel.options].some(o=>o.value===prev))sel.value=prev;
+}
+
+function copyProformaFrom(){
+  const v=document.getElementById('pf-copy-src')?.value;
+  if(!v){toast('Pilih sumber untuk disalin');return;}
+  const target=document.getElementById('proforma-subject')?.value;
+  const mine=DB.assessments.filter(a=>a.subject===target);
+  if(mine.some(a=>assessHasScores(a.id))){
+    toast('Subjek ini sudah ada markah — salinan dimatikan supaya markah tak hilang. Edit baris secara manual.');
+    return;
   }
+  let src=[];
+  const parts=v.split(':');
+  if(parts[0]==='arc'){
+    const arc=(DB.semesterArchives||[]).find(a=>a.id===parts[1]);
+    src=((arc&&arc.assessments)||[]).filter(a=>a.subject===parts[2]);
+  } else {
+    src=DB.assessments.filter(a=>a.subject===parts[1]);
+  }
+  if(!src.length){toast('Tiada item untuk disalin');return;}
+  _proformaRows=src.map((a,i)=>({id:'prow_cp'+i+'_'+Date.now(),name:a.title,nameMs:a.titleMs||'',type:a.type,maxScore:a.maxScore||100,percentage:parseFloat(a.weight)||0,cat:assessCat(a),group:a.group||''}));
+  renderProformaRows();
+  toast('✓ Struktur disalin ('+src.length+' item) — ubah markah maksimum/berat, kemudian Apply');
+}
+
+/* Grade-scale editor */
+function openGradeScaleEditor(){
+  const rows=getGradeScale().slice().sort((a,b)=>b.min-a.min);
+  const inp='padding:6px 6px;border:0.5px solid var(--border);border-radius:var(--radius);font-family:var(--mono);font-size:12px;text-align:center;background:var(--bg2);color:var(--text);width:100%;box-sizing:border-box';
+  document.getElementById('grade-scale-rows').innerHTML=
+    `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;font-size:11px;font-weight:600;color:var(--text3);text-align:center"><span>MARKAH MIN</span><span>GRED</span><span>NILAI GRED</span></div>`+
+    rows.map((r,i)=>`<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px">
+      <input type="number" id="gs-min-${i}" value="${r.min}" style="${inp}"/>
+      <input type="text" id="gs-gr-${i}" value="${r.grade}" style="${inp}"/>
+      <input type="number" step="0.01" id="gs-gp-${i}" value="${r.gp}" style="${inp}"/></div>`).join('');
+  document.getElementById('grade-scale-rows').dataset.n=rows.length;
+  openModal('modal-grade-scale');
+}
+function saveGradeScale(){
+  const n=parseInt(document.getElementById('grade-scale-rows').dataset.n)||0;
+  const out=[];
+  for(let i=0;i<n;i++){
+    const min=parseFloat(document.getElementById('gs-min-'+i).value);
+    const grade=document.getElementById('gs-gr-'+i).value.trim();
+    const gp=parseFloat(document.getElementById('gs-gp-'+i).value);
+    if(isNaN(min)||!grade||isNaN(gp)){toast('Semak semua baris skala gred');return;}
+    out.push({min,grade,gp});
+  }
+  if(!out.some(r=>r.min===0)){toast('Mesti ada satu baris dengan markah minimum 0');return;}
+  DB.gradeScale=out;
+  closeModal('modal-grade-scale');
+  renderGradebook(gradebookSubject);
+  toast('✓ Skala gred disimpan');
+}
+function resetGradeScale(){
+  DB.gradeScale=null;
+  closeModal('modal-grade-scale');
+  renderGradebook(gradebookSubject);
+  toast('✓ Skala gred dikembalikan ke UPSI');
 }
 
 async function handleProformaUpload(file){
@@ -4686,7 +4922,7 @@ Types must be one of: Quiz, Assignment, Lab Report, Midterm Exam, Final Exam. No
     try{items=JSON.parse(raw);}
     catch{const m=raw.match(/\[[\s\S]*\]/);items=m?JSON.parse(m[0]):null;}
     if(!items||!items.length)throw new Error('No items found');
-    _proformaRows=items.map((item,i)=>({...item,id:'prow'+i,percentage:parseInt(item.percentage)||0}));
+    _proformaRows=items.map((item,i)=>({...item,id:'prow'+i,percentage:parseFloat(item.percentage)||0}));
     renderProformaRows();
     statusEl.style.color='var(--green)';
     statusEl.textContent='✓ Extracted '+items.length+' assessment items from PDF';
@@ -4708,44 +4944,48 @@ Types must be one of: Quiz, Assignment, Lab Report, Midterm Exam, Final Exam. No
 function confirmProforma(){
   if(!_proformaRows.length){toast('Please add at least one assessment item');return;}
   const subj=document.getElementById('proforma-subject').value;
-  const total=_proformaRows.reduce((a,r)=>a+(parseInt(r.percentage)||0),0);
+  const S=pfSums();
   const isEditing=!!_editingProformaSubject;
 
-  // Warn if total != 100 — use toast not confirm() which is blocked in sandboxed HTML
-  if(total!==100){
-    toast('⚠ Total is '+total+'% — proceeding anyway');
+  // Warn if split is not 60/40 — use toast not confirm() which is blocked in sandboxed HTML
+  if(Math.abs(S.cw-CW_TOTAL)>0.01||Math.abs(S.fin-FINAL_TOTAL)>0.01){
+    toast('⚠ Coursework '+fmtN(S.cw)+'/60, Final '+fmtN(S.fin)+'/40 — disimpan, tapi betulkan kemudian');
   }
 
   const existingForSubj=DB.assessments.filter(a=>a.subject===subj);
   const validRows=_proformaRows.filter(r=>r.name.trim());
-  const validNames=new Set(validRows.map(r=>r.name.trim().toLowerCase()));
+  const validIds=new Set(validRows.filter(r=>r.aid).map(r=>r.aid));
 
   let updated=0,added=0,removed=0;
 
   if(isEditing){
-    // EDIT MODE: match by name — update in place, preserve qbQuizId/due/scores/IDs.
-    // Only remove assessments whose name was deleted from the form, only add genuinely new ones.
+    // EDIT MODE: match by assessment id (aid) — update in place, preserve qbQuizId/due/scores/IDs.
+    // Rows without an aid are new items. Assessments whose row was deleted from the form are removed.
     DB.assessments=DB.assessments.filter(a=>{
       if(a.subject!==subj)return true; // keep other subjects untouched
-      const stillExists=validNames.has(a.title.trim().toLowerCase());
+      const stillExists=validIds.has(a.id);
       if(!stillExists)removed++;
       return stillExists;
     });
     validRows.forEach(item=>{
-      const existing=DB.assessments.find(a=>a.subject===subj&&a.title.trim().toLowerCase()===item.name.trim().toLowerCase());
+      const existing=item.aid?DB.assessments.find(a=>a.id===item.aid):null;
       if(existing){
+        existing.title=item.name.trim();
         existing.type=item.type||existing.type;
         existing.titleMs=item.nameMs||existing.titleMs;
         existing.maxScore=item.maxScore||existing.maxScore;
         existing.weight=item.percentage;
+        existing.cat=item.cat||rowCatGuess(item);
+        existing.group=(item.group||'').trim();
         existing.requiresUpload=isUploadableType(item.type);
         // due, qbQuizId, and id are preserved automatically since we mutate in place
         updated++;
       } else {
         DB.assessments.push({
-          id:'a'+(Date.now()+Math.random()).toString(36).slice(2,8),
+          id:uid('a'),
           subject:subj,type:item.type||'Assignment',title:item.name,titleMs:item.nameMs||'',
           maxScore:item.maxScore||100,weight:item.percentage,due:'',
+          cat:item.cat||rowCatGuess(item),group:(item.group||'').trim(),
           requiresUpload:isUploadableType(item.type),
           qbQuizId:null,fromProforma:true
         });
@@ -4758,9 +4998,10 @@ function confirmProforma(){
     DB.assessments=DB.assessments.filter(a=>a.subject!==subj);
     validRows.forEach(item=>{
       DB.assessments.push({
-        id:'a'+(Date.now()+Math.random()).toString(36).slice(2,8),
+        id:uid('a'),
         subject:subj,type:item.type||'Assignment',title:item.name,titleMs:item.nameMs||'',
         maxScore:item.maxScore||100,weight:item.percentage,due:'',
+        cat:item.cat||rowCatGuess(item),group:(item.group||'').trim(),
         requiresUpload:isUploadableType(item.type),
         qbQuizId:null,fromProforma:true
       });
@@ -4822,7 +5063,7 @@ function renderProformaList(){
       </div>
       <div class="text-xs" style="margin-bottom:8px">Sem ${p.semester} · ${p.lecturer}</div>
       <div style="display:flex;flex-wrap:wrap;gap:6px">
-        ${p.items.map(a=>`<span style="font-size:11px;padding:3px 8px;background:var(--bg2);border:0.5px solid var(--border);border-radius:20px">${a.name} <strong>${a.percentage}%</strong>${a.maxScore?` <span style="color:var(--text3)">/${a.maxScore}</span>`:''}</span>`).join('')}
+        ${p.items.map(a=>`<span style="font-size:11px;padding:3px 8px;background:var(--bg2);border:0.5px solid var(--border);border-radius:20px">${a.name} <strong>${fmtN(a.percentage)}%</strong>${a.maxScore?` <span style="color:var(--text3)">/${a.maxScore}</span>`:''}</span>`).join('')}
       </div>
       <div class="text-xs" style="margin-top:8px;color:var(--text3)">Source: ${p.filename}</div>
     </div>`;
@@ -5073,6 +5314,7 @@ function loadAppState(){
       // new default keys that didn't exist when this was last saved, while
       // saved values for existing keys take priority).
       Object.assign(DB,payload.DB);
+      if(repairAssessmentIds())setTimeout(()=>{try{saveAppState();}catch(e){}},300);
     }
     if(payload.QDB){
       if(payload.QDB.quizzes)QDB.quizzes=payload.QDB.quizzes;
@@ -5365,6 +5607,7 @@ async function cloudLoad(showToastOnSuccess){
         SESSION_ONLY_FIELDS.forEach(f=>{preservedSession[f]=DB[f];});
         Object.assign(DB,json.data.DB);
         Object.assign(DB,preservedSession);
+        if(repairAssessmentIds()&&DB.currentRole==='admin'){setTimeout(()=>{try{saveAppState();cloudSave();toast('✓ ID penilaian dibaiki — markah kekal');}catch(e){}},800);}
       }
     }
     if(json.data&&json.data.QDB){
