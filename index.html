@@ -495,7 +495,8 @@
           <div class="course-card-head"><strong>3. Upload skrip pelajar</strong><span class="text-xs">Excel dan PDF berteks · boleh pilih banyak fail sekaligus</span></div>
           <input type="file" id="mcq-files" multiple accept=".xlsx,.xls,.xlsm,.pdf" onchange="mcqRunCheck(this.files)">
           <div class="text-xs" id="mcq-progress" style="margin-top:8px;color:var(--blue)"></div>
-          <div class="text-xs" style="margin-top:6px;color:var(--text3)">Fail diproses dalam browser ini sahaja — fail pelajar tidak dihantar ke mana-mana. PDF imbasan/tulisan tangan tidak disokong.</div>
+          <div style="margin-top:8px"><button class="btn-sm" onclick="mcqManualOpen('')">✎ Tambah jawapan manual (skrip tulisan tangan)</button></div>
+          <div class="text-xs" style="margin-top:6px;color:var(--text3)">Fail diproses dalam browser ini sahaja — fail pelajar tidak dihantar ke mana-mana. PDF imbasan/tulisan tangan tidak boleh dibaca automatik — guna butang jawapan manual.</div>
         </div>
 
         <div id="mcq-results"></div>
@@ -6933,13 +6934,19 @@ function mcqExtractFromRows(rows){
       });
     });
     if(pool.length){
-      const aMode=mode(pool.map(x=>x.p));
-      const letters=pool.filter(x=>Math.abs(x.p-aMode)<=1);
       cands.forEach(x=>{x.y=absY(x.ri);x.best=null;x.bd=1e9;});
-      letters.forEach(l=>{
-        let bc=null,bd=1e9;
-        cands.forEach(x=>{const d=Math.abs(x.y-l.y);if(d<bd){bd=d;bc=x;}});
-        if(bc&&bd<=22&&bd<bc.bd){bc.best=l.L;bc.bd=bd;}
+      const nearest=l=>{let bc=null,bd=1e9;cands.forEach(x=>{const d=Math.abs(x.y-l.y);if(d<bd){bd=d;bc=x;}});return bd<=22?{x:bc,d:bd}:null;};
+      pool.forEach(l=>{l.nr=nearest(l);});
+      // The answer column is the one where the most DIFFERENT questions get a letter (a lone "A" inside question text,
+      // such as the unit in "1.6 A", can never win this vote).
+      let bestC=null,bestScore=-1;
+      new Set(pool.map(l=>l.p)).forEach(cp=>{
+        const qs=new Set();
+        pool.forEach(l=>{if(Math.abs(l.p-cp)<=1&&l.nr)qs.add(l.nr.x.q);});
+        if(qs.size>bestScore||(qs.size===bestScore&&cp>bestC)){bestScore=qs.size;bestC=cp;}
+      });
+      pool.filter(l=>Math.abs(l.p-bestC)<=1&&l.nr).forEach(l=>{
+        if(l.nr.d<l.nr.x.bd){l.nr.x.best=l.L;l.nr.x.bd=l.nr.d;}
       });
       cands.forEach(x=>{if(x.best)setAnswer(x.q,x.best);});
     }
@@ -6959,11 +6966,9 @@ function mcqExtractFromRows(rows){
   // The paper shows its own progress counter ("30 / 30") — used as a cross-check of what was read
   let declared=null;
   for(const row of head){
-    for(const cell of row){
-      const m=cell.match(/^(\d{1,3})\s*\/\s*(\d{1,3})$/);
-      if(m){declared={done:parseInt(m[1]),of:parseInt(m[2])};break;}
-    }
-    if(declared)break;
+    const joined=row.join(' ');
+    const m=joined.match(/(?:^|\s)(\d{1,3})\s*\/\s*(\d{1,3})(?=\s|$)/);
+    if(m&&parseInt(m[2])>=5){declared={done:parseInt(m[1]),of:parseInt(m[2])};break;}
   }
   const nAnswered=Object.keys(answers).length;
   if(declared&&nAnswered>0&&declared.done!==nAnswered)notes.push('Fail menyatakan '+declared.done+'/'+declared.of+' dijawab tetapi '+nAnswered+' dibaca — semak jawapan');
@@ -7268,7 +7273,7 @@ function mcqRenderResults(){
   const opts=roster.map(s=>`<option value="${mcqEsc(s.matric)}">${mcqEsc(s.name)} (${mcqEsc(s.matric)})</option>`).join('');
   const rowsHtml=_mcq.rows.map(r=>{
     if(r.error){
-      return `<tr style="background:var(--red-bg)"><td></td><td class="text-xs" style="font-family:var(--mono)">${mcqEsc(r.file)}</td><td colspan="6" style="color:var(--red);font-size:12px">❌ ${mcqEsc(r.error)}</td><td><button class="btn-sm danger" onclick="mcqRemoveRow('${r.id}')">✕</button></td></tr>`;
+      return `<tr style="background:var(--red-bg)"><td></td><td class="text-xs" style="font-family:var(--mono)">${mcqEsc(r.file)}</td><td colspan="6" style="color:var(--red);font-size:12px">❌ ${mcqEsc(r.error)}</td><td style="white-space:nowrap"><button class="btn-sm primary" onclick="mcqManualOpen('${r.id}')">✎ Jawapan manual</button> <button class="btn-sm danger" onclick="mcqRemoveRow('${r.id}')">✕</button></td></tr>`;
     }
     const conf=!r.studentMatric?'none':(r.match&&r.match.conf)||'ok';
     const badge=conf==='ok'?'<span class="badge green">Padan</span>':conf==='check'?`<span class="badge amber" title="Dipadankan melalui ${mcqEsc(r.match&&r.match.how)}">Semak</span>`:'<span class="badge red">Tiada padanan</span>';
@@ -7308,6 +7313,7 @@ function mcqRenderResults(){
       :'<input type="checkbox" id="mcq-zero" checked style="display:none">'}
     <div class="flex gap8" style="margin-top:14px;flex-wrap:wrap">
       <button class="btn-sm primary" onclick="mcqCommit()">✓ Tulis markah ke Gradebook</button>
+      <button class="btn-sm" onclick="mcqManualOpen('')">✎ Tambah jawapan manual</button>
       <button class="btn-sm" onclick="mcqExport()">↓ Eksport Excel</button>
       <button class="btn-sm danger" onclick="mcqClearRows()">Kosongkan senarai</button>
     </div>
@@ -7369,6 +7375,78 @@ function mcqRemarkSaved(){
   }));
   mcqRecompute();
   toast('Rekod tersimpan dimuat — semak kunci, kemudian tulis semula ke Gradebook');
+}
+
+// ── Manual answers (for handwritten / unreadable scripts) ─
+function mcqParseManual(text){
+  text=String(text||'').trim();
+  if(!text)return {};
+  // compact form: "CBBABD?B..." (one letter per question, ? or - = blank)
+  const compact=text.replace(/[\s,;|]/g,'');
+  if(/^[A-Da-d?\-.]{5,}$/.test(compact)){
+    const a={};
+    [...compact].forEach((c,i)=>{const L=c.toUpperCase();if('ABCD'.includes(L))a[i+1]=L;});
+    return a;
+  }
+  // "1:C 2:B" / "Q1=C" / "1 C" style
+  const a={};
+  const re=/(?:^|[\s,;|])Q?(\d{1,3})\s*[:=.)\-]?\s*([A-Da-d])(?=$|[\s,;|])/g;
+  let m;while((m=re.exec(text))){a[parseInt(m[1])]=m[2].toUpperCase();}
+  if(Object.keys(a).length)return a;
+  return mcqParseKeyText(text).answers||{};
+}
+function mcqManualOpen(rowId){
+  const roster=mcqRoster();
+  if(!roster.length){toast('Tiada pelajar dalam senarai kelas untuk subjek ini');return;}
+  const src=rowId?_mcq.rows.find(x=>x.id===rowId):null;
+  const old=document.getElementById('mcq-manual-ov');if(old)old.remove();
+  const total=Object.keys(_mcq.key).length;
+  const opts=roster.map(s=>`<option value="${mcqEsc(s.matric)}">${mcqEsc(s.name)} (${mcqEsc(s.matric)})</option>`).join('');
+  const ov=document.createElement('div');
+  ov.id='mcq-manual-ov';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
+  ov.innerHTML=`<div style="background:var(--surface,#fff);color:var(--text,#111);border-radius:12px;max-width:560px;width:100%;padding:18px;max-height:90vh;overflow:auto">
+    <div style="font-weight:600;margin-bottom:4px">Masukkan jawapan manual</div>
+    <div class="text-xs" style="color:var(--text2);margin-bottom:12px">${src?'Fail: '+mcqEsc(src.file)+'<br>':''}Untuk skrip tulisan tangan atau yang tidak boleh dibaca. Markah dikira daripada kunci jawapan dan boleh ditulis ke Gradebook seperti skrip lain.</div>
+    <label class="text-xs">Pelajar</label>
+    <select id="mcq-man-stu" style="width:100%;margin-bottom:10px"><option value="">— pilih pelajar —</option>${opts}</select>
+    <label class="text-xs">Jawapan (${total||30} soalan)</label>
+    <textarea id="mcq-man-ans" rows="4" style="width:100%;font-family:var(--mono);margin-bottom:6px" placeholder="Contoh padat: CBBABDBBBBCCCCBBBBCBCBBBBDBBCB&#10;Atau: 1:C 2:B 3:B 4:A ...   (guna ? untuk jawapan tidak jelas / kosong)"></textarea>
+    <div id="mcq-man-info" class="text-xs" style="color:var(--text2);min-height:16px;margin-bottom:10px"></div>
+    <div class="flex gap8" style="justify-content:flex-end">
+      <button class="btn-sm" onclick="document.getElementById('mcq-manual-ov').remove()">Batal</button>
+      <button class="btn-sm primary" onclick="mcqManualSave('${rowId||''}')">Simpan</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+  const ta=document.getElementById('mcq-man-ans');
+  ta.oninput=()=>{
+    const a=mcqParseManual(ta.value),n=Object.keys(a).length;
+    document.getElementById('mcq-man-info').textContent=n?('Dikesan '+n+' jawapan'+(total&&n!==total?' (kunci ada '+total+' soalan)':'')):'';
+  };
+  // preselect student if the file already matched one
+  if(src&&src.studentMatric)document.getElementById('mcq-man-stu').value=src.studentMatric;
+}
+function mcqManualSave(rowId){
+  const matric=document.getElementById('mcq-man-stu').value;
+  const answers=mcqParseManual(document.getElementById('mcq-man-ans').value);
+  const n=Object.keys(answers).length;
+  if(!matric){toast('Pilih pelajar dahulu');return;}
+  if(!n){toast('Tiada jawapan dikesan — taip huruf A/B/C/D');return;}
+  const st=getStudent(matric);
+  const src=rowId?_mcq.rows.find(x=>x.id===rowId):null;
+  const row={
+    id:'mn'+Date.now().toString(36)+Math.floor(Math.random()*1e3),
+    file:src?src.file:'(jawapan manual)',mod:Date.now(),error:'',include:true,dup:false,
+    ex:{matric:matric,matricRaw:matric,name:st?st.name:'',set:'',answers:answers,nAnswered:n,declared:null,notes:['Dimasukkan manual']},
+    match:{student:st||null,how:'manual',conf:'ok'},studentMatric:matric
+  };
+  if(src)_mcq.rows=_mcq.rows.map(x=>x.id===rowId?row:x);
+  else _mcq.rows.push(row);
+  // a manual entry supersedes any other script of the same student
+  _mcq.rows.forEach(r=>{if(r!==row&&!r.error&&r.studentMatric===matric)r.include=false;});
+  const ov=document.getElementById('mcq-manual-ov');if(ov)ov.remove();
+  mcqFlagDuplicates();mcqRecompute();
+  toast('✓ Jawapan manual disimpan untuk '+(st?st.name:matric));
 }
 
 // ── Export ───────────────────────────────────────────────
