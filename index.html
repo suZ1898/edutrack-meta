@@ -325,6 +325,10 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
         Gradebook
       </div>
+      <div class="nav-item" onclick="showPanel('admin','mcqchecker',this)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-5"/></svg>
+        MCQ Checker
+      </div>
       <div class="nav-item" onclick="showPanel('admin','attendance',this)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><path d="M9 16l2 2 4-4"/></svg>
         Attendance
@@ -453,6 +457,48 @@
           <div class="seg" id="gradebook-seg"></div>
         </div>
         <div id="gradebook-content"></div>
+      </div>
+
+      <!-- MCQ CHECKER (lecturer only: fallback marking when the online quiz cannot be used) -->
+      <div class="panel" id="admin-mcqchecker">
+        <div class="panel-header">
+          <div><h2>MCQ Checker</h2><p>Semak jawapan MCQ pelajar secara pukal (Excel / PDF) bila kuiz dalam talian tak dapat digunakan — markah masuk terus ke Gradebook</p></div>
+        </div>
+
+        <div class="course-card">
+          <div class="course-card-head"><strong>1. Pilih penilaian</strong></div>
+          <div class="form-row">
+            <div class="field"><label>Subjek</label><select id="mcq-subject" onchange="mcqOnSubject()"></select></div>
+            <div class="field"><label>Penilaian dalam Gradebook</label><select id="mcq-assess" onchange="mcqOnAssess()"></select></div>
+          </div>
+          <div id="mcq-saved-banner"></div>
+        </div>
+
+        <div class="course-card">
+          <div class="course-card-head"><strong>2. Skema / kunci jawapan</strong></div>
+          <div class="form-row" style="align-items:end">
+            <div class="field"><label>Dari Questions Builder</label>
+              <div class="flex gap8"><select id="mcq-quiz-sel" style="flex:1"></select><button class="btn-sm" onclick="mcqUseQuiz()">Guna</button></div>
+            </div>
+            <div class="field"><label>Upload fail skema (.txt bulk-import, .pdf, .xlsx)</label>
+              <input type="file" id="mcq-key-file" accept=".txt,.csv,.pdf,.xlsx,.xls" onchange="mcqLoadKeyFile(this.files[0])">
+            </div>
+          </div>
+          <div class="field"><label>Atau tampal kunci (contoh: Q1=C, 1. B, atau teks dengan "ANSWER: C")</label>
+            <textarea id="mcq-key-paste" rows="3" style="width:100%;font-family:var(--mono);font-size:12px" placeholder="1 C&#10;2 B&#10;3 B"></textarea>
+            <div style="margin-top:6px"><button class="btn-sm" onclick="mcqUsePaste()">Guna teks ini</button></div>
+          </div>
+          <div id="mcq-key-grid" style="margin-top:10px"></div>
+        </div>
+
+        <div class="course-card">
+          <div class="course-card-head"><strong>3. Upload skrip pelajar</strong><span class="text-xs">Excel dan PDF berteks · boleh pilih banyak fail sekaligus</span></div>
+          <input type="file" id="mcq-files" multiple accept=".xlsx,.xls,.xlsm,.pdf" onchange="mcqRunCheck(this.files)">
+          <div class="text-xs" id="mcq-progress" style="margin-top:8px;color:var(--blue)"></div>
+          <div class="text-xs" style="margin-top:6px;color:var(--text3)">Fail diproses dalam browser ini sahaja — fail pelajar tidak dihantar ke mana-mana. PDF imbasan/tulisan tangan tidak disokong.</div>
+        </div>
+
+        <div id="mcq-results"></div>
       </div>
 
       <!-- ATTENDANCE -->
@@ -867,13 +913,14 @@
   <div class="modal">
     <div class="modal-header"><h3>Submit Work</h3><button class="modal-close" onclick="closeModal('modal-submit-work')">✕</button></div>
     <div id="submit-work-info"></div>
-    <div class="upload-area" onclick="fakeUpload()" id="upload-area">
-      <p>Click to upload file</p>
-      <span>PDF, DOCX, ZIP — max 20MB</span>
+    <input type="file" id="submit-file-input" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.png,.jpg,.jpeg,.txt" style="display:none" onchange="handleSubmitFile(this.files[0])"/>
+    <div class="upload-area" onclick="document.getElementById('submit-file-input').click()" id="upload-area">
+      <p>Click to choose a file</p>
+      <span>PDF, DOCX, XLSX, PPTX, ZIP, PNG/JPG — max 12MB</span>
     </div>
     <div id="upload-status" style="display:none;font-size:13px;color:var(--green)"></div>
     <div class="field" style="margin-top:8px"><label>Notes (optional)</label><input type="text" id="submit-notes" placeholder="Any notes for your lecturer..." /></div>
-    <div class="modal-footer"><button class="btn-sm" onclick="closeModal('modal-submit-work')">Cancel</button><button class="btn-sm primary" onclick="doSubmit()">Submit</button></div>
+    <div class="modal-footer"><button class="btn-sm" onclick="closeModal('modal-submit-work')">Cancel</button><button class="btn-sm primary" id="submit-work-btn" onclick="doSubmit()">Submit</button></div>
   </div>
 </div>
 
@@ -1617,10 +1664,21 @@ function getSubjectName(code){return DB.subjectRegistry[code]||code}
 // Uses case-insensitive keyword matching so custom/free-text types like
 // "Supplementary Quiz", "Mid Term Test", "Online Test" etc. are still detected correctly.
 function isUploadableType(type){
-  if(!type)return true;
+  if(!type)return false; // blank type (e.g. a bare "Test") is never a file-upload item
+
   const t=type.toLowerCase();
   const onlineKeywords=['quiz','exam','test','viva'];
   return !onlineKeywords.some(k=>t.includes(k));
+}
+// An upload-type assessment is only visible/submittable by students once the lecturer opens it.
+function isOpenForSubmission(a){return !!(a&&a.requiresUpload&&!a.qbQuizId&&a.openForSubmission===true);}
+function toggleSubmissionOpen(id){
+  const a=getAssessment(id);if(!a)return;
+  a.openForSubmission=!a.openForSubmission;
+  toast(a.openForSubmission?'Opened for student submission: '+a.title:'Closed for submission: '+a.title);
+  renderGradebook(a.subject);
+  if(a.subject==='DCE3043'&&typeof renderAnaloguePanel==='function')renderAnaloguePanel();
+  else if(a.subject==='DCE3013'&&typeof renderDigitalPanel==='function')renderDigitalPanel();
 }
 function getLecturerSubjects(){return DB.lecturer.subjects||[]}
 function getSubjectOptionsHTML(selectedVal){
@@ -1864,6 +1922,7 @@ function showPanel(role,panel,el){
       if(panel==='students'){studentSearchVal='';studentSubFilter='';populateStudentSubjectFilter();renderStudents();}
       if(panel==='submissions')renderSubmissions();
       if(panel==='gradebook')renderGradebook(getLecturerSubjects()[0]||'DCE3043');
+      if(panel==='mcqchecker')mcqInit();
       if(panel==='attendance'){attCurrentSubject=getLecturerSubjects()[0]||'DCE3043';renderAttendance(attCurrentSubject);}
       if(panel==='profile')renderProfile();
       if(panel==='past-semesters'){renderPastSemesters();}
@@ -2063,6 +2122,7 @@ function renderAssessmentSection(subject){
         <div class="flex gap8">
           <span class="text-xs">Due: ${a.due||'—'}</span>
           <span class="text-xs">Weight: ${a.weight}%</span>
+          ${a.requiresUpload&&!a.qbQuizId?`<button class="btn-sm ${a.openForSubmission?'primary':''}" title="Students can only submit files while this is open" onclick="toggleSubmissionOpen('${a.id}')">${a.openForSubmission?'● Open for submission':'○ Closed — click to open'}</button>`:''}
           <button class="btn-sm" onclick="openEditAssessment('${a.id}')">Edit</button>
           <button class="btn-sm danger" onclick="confirmDeleteAssessment('${a.id}')">Delete</button>
         </div>
@@ -2323,7 +2383,7 @@ function subCard(sub,showGrade){
         <span>${st?st.name:sub.matric} · ${sub.matric} · ${sub.date}</span>
       </div>
       <div class="flex gap8">
-        <span class="text-xs" style="font-family:var(--mono)">${sub.filename||''}</span>
+        ${sub.fileUrl?`<a class="text-xs" style="font-family:var(--mono);color:var(--blue)" href="${sub.fileUrl}" target="_blank" rel="noopener">📎 ${sub.filename||'file'}</a>`:`<span class="text-xs" style="font-family:var(--mono)">${sub.filename||''}</span>`}
         ${sub.status==='graded'?scoreBadge(sub.score,as?as.maxScore:100):`<span class="badge amber">Pending</span>`}
         ${showGrade?`<button class="btn-sm primary" onclick="openGradeModal('${sub.id}')">Grade</button>`:''}
         <button class="btn-sm danger" onclick="deleteSubmission('${sub.id}')">Delete</button>
@@ -2862,7 +2922,7 @@ function renderStudentSubject(subj){
         </div>
         ${sub&&sub.remarks?`<div class="text-xs" style="margin-top:6px;color:var(--blue)">Remarks: ${sub.remarks}</div>`:''}
       </div>
-      ${a.requiresUpload&&!sub?`<button class="btn-sm primary" onclick="openSubmitModal('${a.id}')">Submit</button>`:''}
+      ${isOpenForSubmission(a)&&!sub?`<button class="btn-sm primary" onclick="openSubmitModal('${a.id}')">Submit</button>`:''}
       ${sub&&sub.status==='pending'?`<span class="badge amber">Under review</span>`:''}
     </div></div>`;
   });
@@ -2874,41 +2934,94 @@ function renderSubmitPage(){
   // Show only assessments that genuinely need a file upload — exclude anything
   // linked to a Questions Builder quiz, since those are answered online instead.
   const uploadable=DB.assessments.filter(a=>
-    a.requiresUpload && a.subject===DB.activeSubject && !a.qbQuizId
+    isOpenForSubmission(a) && a.subject===DB.activeSubject
   );
   let html='';
   uploadable.forEach(a=>{
     const sub=DB.submissions.find(sub=>sub.assessId===a.id&&sub.matric===s.matric);
     html+=`<div class="sub-card"><div class="sub-card-head"><div><p>${a.title}</p><span>${a.subject} · Due: ${a.due} · ${a.weight}%</span></div><div class="flex gap8">${sub?`<span class="badge ${sub.status==='graded'?'green':'amber'}">${sub.status==='graded'?'Graded: '+sub.score+'/'+a.maxScore:'Submitted'}</span>`:`<button class="btn-sm primary" onclick="openSubmitModal('${a.id}')">Upload</button>`}</div></div></div>`;
   });
-  document.getElementById('submit-list').innerHTML=html||'<p class="text-sm">No uploadable assessments yet.</p>';
+  document.getElementById('submit-list').innerHTML=html||'<p class="text-sm">Nothing is open for submission right now. Your lecturer will open it when it is time to submit.</p>';
 }
 
 function openSubmitModal(assessId){
   DB.submitAssessId=assessId;DB.uploadedFile=null;
   const a=getAssessment(assessId);
   document.getElementById('submit-work-info').innerHTML=`<div style="background:var(--bg3);padding:12px;border-radius:var(--radius);margin-bottom:8px"><strong>${a.title}</strong><div class="text-xs">${a.subject} · Due: ${a.due}</div></div>`;
-  document.getElementById('upload-area').innerHTML=`<p>Click to upload file</p><span>PDF, DOCX, ZIP — max 20MB</span>`;
+  _pendingSubmitFile=null;
+  const _fi=document.getElementById('submit-file-input');if(_fi)_fi.value='';
+  document.getElementById('upload-area').innerHTML=`<p>Click to choose a file</p><span>PDF, DOCX, XLSX, PPTX, ZIP, PNG/JPG — max 12MB</span>`;
   document.getElementById('upload-status').style.display='none';
+  const _sb=document.getElementById('submit-work-btn');if(_sb){_sb.disabled=false;_sb.textContent='Submit';}
   setVal('submit-notes','');
   openModal('modal-submit-work');
 }
 
-function fakeUpload(){
-  DB.uploadedFile='submission_file.pdf';
-  document.getElementById('upload-area').innerHTML=`<p style="color:var(--green);font-weight:500">submission_file.pdf</p><span>Ready to submit</span>`;
-  document.getElementById('upload-status').style.display='block';
-  document.getElementById('upload-status').textContent='File selected: submission_file.pdf';
+let _pendingSubmitFile=null;
+const SUBMIT_MAX_BYTES=12*1024*1024;
+const SUBMIT_ALLOWED_EXT=['pdf','doc','docx','xls','xlsx','ppt','pptx','zip','png','jpg','jpeg','txt'];
+
+function handleSubmitFile(file){
+  if(!file)return;
+  const ext=(file.name.split('.').pop()||'').toLowerCase();
+  const st=document.getElementById('upload-status');
+  const bad=(msg)=>{
+    _pendingSubmitFile=null;DB.uploadedFile=null;
+    st.style.display='block';st.style.color='var(--red)';st.textContent=msg;
+    document.getElementById('submit-file-input').value='';
+  };
+  if(!SUBMIT_ALLOWED_EXT.includes(ext))return bad('File type .'+ext+' is not allowed. Use PDF, DOCX, XLSX, PPTX, ZIP, PNG/JPG or TXT.');
+  if(file.size>SUBMIT_MAX_BYTES)return bad('File is too large ('+(file.size/1048576).toFixed(1)+' MB). Maximum is 12 MB.');
+  _pendingSubmitFile=file;
+  DB.uploadedFile=file.name; // name only — the file itself is never stored in DB
+  const safeName=String(file.name).replace(/[<>&"]/g,'');
+  document.getElementById('upload-area').innerHTML=`<p style="color:var(--green);font-weight:500">${safeName}</p><span>${(file.size/1048576).toFixed(2)} MB — ready to submit (click to change)</span>`;
+  st.style.display='block';st.style.color='var(--green)';st.textContent='File selected: '+safeName;
 }
 
-function doSubmit(){
-  if(!DB.uploadedFile){toast('Please select a file first');return;}
+function _fileToBase64(file){
+  return new Promise((resolve,reject)=>{
+    const r=new FileReader();
+    r.onerror=()=>reject(new Error('Could not read the file'));
+    r.onload=()=>resolve(String(r.result).split(',')[1]||'');
+    r.readAsDataURL(file);
+  });
+}
+
+async function doSubmit(){
+  if(!_pendingSubmitFile){toast('Please select a file first');return;}
   const s=getStudent(DB.currentStudent);const a=getAssessment(DB.submitAssessId);
-  const id='s'+(DB.submissions.length+1);
-  const today=new Date().toISOString().split('T')[0];
-  DB.submissions.push({id,matric:s.matric,assessId:a.id,date:today,filename:DB.uploadedFile,status:'pending',score:null,remarks:''});
-  closeModal('modal-submit-work');toast('Submitted successfully! Awaiting review.');
-  renderStudentSubject(a.subject);renderSubmitPage();
+  if(!s||!a)return;
+  if(!isOpenForSubmission(a)){toast('This assessment is closed for submission');closeModal('modal-submit-work');renderSubmitPage();return;}
+  const url=getCloudUrl();
+  if(!url){toast('Upload server is not connected. Please tell your lecturer.');return;}
+  const btn=document.getElementById('submit-work-btn');
+  const st=document.getElementById('upload-status');
+  btn.disabled=true;btn.textContent='Uploading...';
+  st.style.display='block';st.style.color='var(--accent,#7c3aed)';st.textContent='⏳ Uploading — please do not close this page...';
+  try{
+    const data=await _fileToBase64(_pendingSubmitFile);
+    const res=await _gasPost(url,{
+      action:'upload',
+      matric:s.matric,
+      subject:a.subject,
+      assessId:a.id,
+      assessTitle:a.title,
+      filename:_pendingSubmitFile.name,
+      mimeType:_pendingSubmitFile.type||'application/octet-stream',
+      data
+    });
+    const id='s'+(DB.submissions.length+1)+'_'+Date.now().toString(36);
+    const today=new Date().toISOString().split('T')[0];
+    DB.submissions.push({id,matric:s.matric,assessId:a.id,date:today,filename:_pendingSubmitFile.name,fileUrl:res.url||'',fileId:res.fileId||'',notes:(document.getElementById('submit-notes').value||'').trim(),status:'pending',score:null,remarks:''});
+    _pendingSubmitFile=null;DB.uploadedFile=null;
+    closeModal('modal-submit-work');toast('Submitted successfully! Awaiting review.');
+    renderStudentSubject(a.subject);renderSubmitPage();
+  }catch(err){
+    btn.disabled=false;btn.textContent='Submit';
+    st.style.color='var(--red)';
+    st.textContent='Upload failed: '+err.message+'. Check your internet connection and try again.';
+  }
 }
 
 document.addEventListener('keydown',e=>{
@@ -6659,6 +6772,554 @@ document.head.appendChild(styleEl);
 
 // ── INIT ─────────────────────────────────────────────────
 
+
+</script>
+<script>
+// ═══════════════════════════════════════════════════════════
+// MCQ CHECKER — core (pure functions, no DOM). Prefix: mcq
+// ═══════════════════════════════════════════════════════════
+function mcqNormLetter(v){
+  if(v===null||v===undefined)return '';
+  const m=String(v).trim().match(/^([A-Ea-e])\s*[).]?$/);
+  return m?m[1].toUpperCase():'';
+}
+// Uppercase, strip spaces, and fix the common typo of the letter O typed instead of zero (D2O23... -> D2023...)
+function mcqNormMatric(s){
+  let t=String(s||'').toUpperCase().replace(/[\s\u200b\u00a0]/g,'');
+  t=t.replace(/^([A-Z])([0-9O]+)$/,(m,a,b)=>a+b.replace(/O/g,'0'));
+  return t;
+}
+function mcqLooksLikeMatric(s){return /^[A-Za-z][0-9Oo]{8,14}$/.test(String(s||'').trim());}
+
+function mcqEditDistance(a,b){
+  a=String(a);b=String(b);
+  const m=a.length,n=b.length;
+  if(!m)return n;if(!n)return m;
+  let prev=[];for(let j=0;j<=n;j++)prev[j]=j;
+  for(let i=1;i<=m;i++){
+    const cur=[i];
+    for(let j=1;j<=n;j++){
+      cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));
+    }
+    prev=cur;
+  }
+  return prev[n];
+}
+
+const MCQ_NAME_STOP=['BIN','BINTI','BT','B','ANAK','AK','A/L','A/P','AL','AP','@'];
+function mcqNameTokens(s){
+  return String(s||'').toUpperCase().replace(/[^A-Z0-9\s]/g,' ').split(/\s+/)
+    .filter(t=>t&&!MCQ_NAME_STOP.includes(t));
+}
+function mcqNameSimilarity(a,b){
+  const A=new Set(mcqNameTokens(a)),B=new Set(mcqNameTokens(b));
+  if(!A.size||!B.size)return 0;
+  let inter=0;A.forEach(t=>{if(B.has(t))inter++;});
+  return inter/(A.size+B.size-inter);
+}
+
+// ── Answer key from text ─────────────────────────────────
+// Supports: bulk-import files ("ANSWER: C" after each question), "Q1=C" / "1. C" / "1 C" lines,
+// and marking-scheme tables whose rows start with "<no> <letter> <working>".
+function mcqParseKeyText(text){
+  const lines=String(text||'').split(/\r?\n/);
+  const answers={};
+  const ansLines=lines.filter(l=>/^\s*ANSWER\s*[:=]\s*[A-Ea-e]\b/.test(l));
+  if(ansLines.length){
+    let n=0;
+    lines.forEach(l=>{
+      const m=l.match(/^\s*ANSWER\s*[:=]\s*([A-Ea-e])\b/);
+      if(m){n++;answers[n]=m[1].toUpperCase();}
+    });
+    return {answers,count:n,source:'answer-lines'};
+  }
+  lines.forEach(l=>{
+    const m=l.match(/^\s*[Qq]?\s*(\d{1,3})\s*[.):=\-]?\s+([A-Ea-e])(?=\s|$|[).])/)||l.match(/^\s*[Qq]?\s*(\d{1,3})\s*[=:]\s*([A-Ea-e])\b/);
+    if(m){
+      const q=parseInt(m[1]);
+      if(q>=1&&q<=200&&!(q in answers))answers[q]=m[2].toUpperCase();
+    }
+  });
+  return {answers,count:Object.keys(answers).length,source:'table'};
+}
+
+// Answer key from a Questions Builder quiz (MCQ questions in order, correct = 0-based index)
+function mcqKeyFromQuiz(quiz){
+  const answers={};let n=0;
+  (quiz&&quiz.questions||[]).forEach(q=>{
+    if(q.type&&q.type!=='mcq')return;
+    n++;
+    if(typeof q.correct==='number'&&q.correct>=0)answers[n]='ABCDEFGH'[q.correct];
+  });
+  return {answers,count:Object.keys(answers).length,source:'quiz'};
+}
+
+// ── Student script → {matric,name,set,answers} ───────────
+function mcqExtractFromRows(rows){
+  const clean=(rows||[]).map(r=>(r||[]).map(c=>c===null||c===undefined?'':String(c).replace(/\s+/g,' ').trim()));
+  const head=clean.slice(0,45);
+
+  const exactLabel=(reList)=>{
+    // returns value for a label cell ("Student ID:") followed by a value cell, or "Student ID: value" in one cell
+    for(const row of head){
+      for(let c=0;c<row.length;c++){
+        const cell=row[c];if(!cell||cell.length>60)continue;
+        for(const re of reList){
+          const mInline=cell.match(new RegExp('^(?:'+re+')\\s*[:：]\\s*(\\S.*)$','i'));
+          if(mInline)return mInline[1].trim();
+          if(new RegExp('^(?:'+re+')\\s*[:：]?\\s*$','i').test(cell)){
+            for(let k=c+1;k<row.length;k++){if(row[k])return row[k];}
+          }
+        }
+      }
+    }
+    return '';
+  };
+
+  let matric=exactLabel(['student\\s*id','id\\s*pelajar','no\\.?\\s*matrik(?:ulasi)?','matric(?:ulation)?(?:\\s*(?:no\\.?|number))?','student\\s*(?:no\\.?|number)']);
+  if(!mcqLooksLikeMatric(matric)){
+    matric=matric.replace(/\s+/g,'');
+    if(!mcqLooksLikeMatric(matric)){
+      matric='';
+      outer:for(const row of head){for(const cell of row){if(mcqLooksLikeMatric(cell)){matric=cell;break outer;}}}
+    }
+  }
+  const name=exactLabel(['student\\s*full\\s*name','full\\s*name','student\\s*name','nama(?:\\s*(?:penuh|pelajar))?','name']);
+  let set='';
+  const headText=head.slice(0,20).map(r=>r.join(' ')).join(' | ');
+  const ms=headText.match(/\bSET\s*[:\-]?\s*([A-Z])\b/i);
+  if(ms)set=ms[1].toUpperCase();
+
+  const answers={};const notes=[];
+  clean.forEach(row=>{
+    let qc=-1,q=0;
+    for(let c=0;c<row.length;c++){
+      if(/^\d{1,3}\.?$/.test(row[c])){const n=parseInt(row[c]);if(n>=1&&n<=200){qc=c;q=n;break;}}
+    }
+    if(qc<0)return;
+    let a='';
+    for(let c=row.length-1;c>qc;c--){const L=mcqNormLetter(row[c]);if(L){a=L;break;}}
+    if(!a)return;
+    if(answers[q]&&answers[q]!==a)notes.push('Q'+q+' ada dua jawapan berbeza ('+answers[q]+' / '+a+') — guna yang terakhir');
+    answers[q]=a;
+  });
+  return {matric:mcqNormMatric(matric),matricRaw:matric,name,set,answers,nAnswered:Object.keys(answers).length,notes};
+}
+
+// Excel workbook (SheetJS) → best sheet extraction
+function mcqExtractFromWorkbook(wb,XLSXlib){
+  let best=null;
+  wb.SheetNames.forEach(sn=>{
+    const rows=XLSXlib.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
+    const ex=mcqExtractFromRows(rows);
+    ex.sheet=sn;
+    const bonus=/question|paper|answer|soalan|jawapan/i.test(sn)?0.5:0;
+    ex._score=ex.nAnswered+bonus;
+    if(!best||ex._score>best._score)best=ex;
+  });
+  return best;
+}
+
+// PDF text items [{str,x,y}] for ONE page → rows (cells ordered by x). Rows keep reading order top→bottom.
+function mcqRowsFromPdfItems(items,tol){
+  tol=tol||3.5;
+  const its=items.filter(i=>i.str&&i.str.trim()).sort((a,b)=>b.y-a.y||a.x-b.x);
+  const rows=[];
+  its.forEach(it=>{
+    const last=rows[rows.length-1];
+    if(last&&Math.abs(last.y-it.y)<=tol){last.cells.push(it);}
+    else rows.push({y:it.y,cells:[it]});
+  });
+  return rows.map(r=>r.cells.sort((a,b)=>a.x-b.x).map(c=>c.str.trim()));
+}
+
+// ── Marking ──────────────────────────────────────────────
+function mcqScore(key,answers){
+  const qs=Object.keys(key).map(Number).sort((a,b)=>a-b);
+  let correct=0;const wrong=[],blank=[];
+  qs.forEach(q=>{
+    const a=answers[q];
+    if(!a)blank.push(q);
+    else if(a===key[q])correct++;
+    else wrong.push({q,got:a,exp:key[q]});
+  });
+  return {correct,total:qs.length,wrong,blank};
+}
+
+// students: [{matric,name}] → {student,how,conf}  conf: 'ok' | 'check' | 'none'
+function mcqMatchStudent(ex,students,fileName){
+  const mt=ex.matric;
+  const byNorm=m=>students.find(s=>mcqNormMatric(s.matric)===m);
+  let hit=mt&&byNorm(mt);
+  if(hit)return {student:hit,how:'matric',conf:'ok'};
+  const fm=String(fileName||'').toUpperCase().match(/[A-Z][0-9O]{9,14}/);
+  if(fm&&(hit=byNorm(mcqNormMatric(fm[0]))))return {student:hit,how:'filename',conf:'check'};
+  if(mt){
+    let bestS=null,bestD=99;
+    students.forEach(s=>{const d=mcqEditDistance(mt,mcqNormMatric(s.matric));if(d<bestD){bestD=d;bestS=s;}});
+    if(bestS&&bestD<=2)return {student:bestS,how:'similar matric',conf:'check'};
+  }
+  if(ex.name){
+    let bestS=null,bestSim=0;
+    students.forEach(s=>{const sim=mcqNameSimilarity(ex.name,s.name);if(sim>bestSim){bestSim=sim;bestS=s;}});
+    if(bestS&&bestSim>=0.7)return {student:bestS,how:'name',conf:'check'};
+  }
+  return {student:null,how:'',conf:'none'};
+}
+
+function mcqItemAnalysis(key,scored){
+  // scored: array of answers-objects of included scripts
+  const qs=Object.keys(key).map(Number).sort((a,b)=>a-b);
+  return qs.map(q=>{
+    let ok=0;scored.forEach(a=>{if(a[q]===key[q])ok++;});
+    return {q,key:key[q],correct:ok,n:scored.length,pct:scored.length?Math.round(ok/scored.length*100):0};
+  });
+}
+
+
+// ═══════════════════════════════════════════════════════════
+// MCQ CHECKER — UI + Gradebook glue
+// ═══════════════════════════════════════════════════════════
+const _mcq={subject:'',assessId:'',key:{},keySrc:'',rows:[],pdfReady:null};
+
+function mcqEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function mcqRound2(n){return Math.round(n*100)/100;}
+function mcqAssess(){return _mcq.assessId?getAssessment(_mcq.assessId):null;}
+function mcqRoster(){return DB.students.filter(s=>s.subjects.includes(_mcq.subject)).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)));}
+
+function mcqInit(){
+  const sel=document.getElementById('mcq-subject');
+  if(!sel)return;
+  const subs=getLecturerSubjects();
+  const cur=sel.value;
+  sel.innerHTML=subs.map(c=>`<option value="${mcqEsc(c)}">${mcqEsc(c)} — ${mcqEsc(getSubjectName(c))}</option>`).join('');
+  if(cur&&subs.includes(cur))sel.value=cur;
+  mcqOnSubject();
+}
+
+function mcqOnSubject(){
+  const subj=document.getElementById('mcq-subject').value;
+  _mcq.subject=subj;
+  const as=DB.assessments.filter(a=>a.subject===subj);
+  document.getElementById('mcq-assess').innerHTML=as.length
+    ?as.map(a=>`<option value="${mcqEsc(a.id)}">${mcqEsc(a.title)} — ${a.maxScore} markah (${a.weight}%)</option>`).join('')
+    :'<option value="">(tiada penilaian — tambah di Gradebook dahulu)</option>';
+  const quizzes=(typeof QDB!=='undefined'&&QDB.quizzes||[]).filter(q=>q.subject===subj);
+  document.getElementById('mcq-quiz-sel').innerHTML='<option value="">— pilih kuiz —</option>'
+    +quizzes.map(q=>`<option value="${mcqEsc(q.id)}">${mcqEsc(q.title)}</option>`).join('');
+  mcqOnAssess();
+}
+
+function mcqOnAssess(){
+  _mcq.assessId=document.getElementById('mcq-assess').value;
+  _mcq.rows=[];
+  const rec=(DB.mcqChecks||{})[_mcq.assessId];
+  _mcq.key=rec&&rec.key?Object.assign({},rec.key):{};
+  _mcq.keySrc=rec?'rekod tersimpan':'';
+  const b=document.getElementById('mcq-saved-banner');
+  b.innerHTML=rec
+    ?`<div style="margin-top:10px;padding:10px 12px;background:var(--blue-bg);border-radius:var(--radius);font-size:12px;color:var(--blue)">
+        Rekod pemeriksaan tersimpan untuk penilaian ini: ${rec.rows.length} skrip (${mcqEsc(new Date(rec.savedAt).toLocaleString('en-MY'))}).
+        <button class="btn-sm" style="margin-left:8px" onclick="mcqRemarkSaved()">Mark semula dengan kunci semasa</button>
+      </div>`:'';
+  mcqRenderKey();
+  mcqRenderResults();
+}
+
+// ── Step 2: answer key ───────────────────────────────────
+function mcqSetKey(res,src){
+  if(!res||!res.count){toast('Tiada jawapan dikesan dalam skema tersebut');return;}
+  _mcq.key=res.answers;_mcq.keySrc=src;
+  mcqRenderKey();
+  mcqRecompute();
+  toast('Kunci jawapan dimuat: '+res.count+' soalan — sila semak sebelum mark');
+}
+function mcqUseQuiz(){
+  const id=document.getElementById('mcq-quiz-sel').value;
+  const q=id&&getQuiz(id);
+  if(!q){toast('Pilih kuiz dahulu');return;}
+  mcqSetKey(mcqKeyFromQuiz(q),'Kuiz: '+q.title);
+}
+function mcqUsePaste(){
+  mcqSetKey(mcqParseKeyText(document.getElementById('mcq-key-paste').value),'Teks ditampal');
+}
+async function mcqLoadKeyFile(file){
+  if(!file)return;
+  const ext=file.name.split('.').pop().toLowerCase();
+  try{
+    let res;
+    if(ext==='txt'||ext==='csv'){
+      res=mcqParseKeyText(await file.text());
+    } else if(ext==='pdf'){
+      const rows=await mcqReadPdfRows(file);
+      res=mcqParseKeyText(rows.map(r=>r.join(' ')).join('\n'));
+    } else if(['xlsx','xls','xlsm'].includes(ext)){
+      const wb=XLSX.read(await file.arrayBuffer(),{type:'array'});
+      const ex=mcqExtractFromWorkbook(wb,XLSX);
+      res={answers:ex.answers,count:ex.nAnswered};
+    } else { toast('Jenis fail skema tidak disokong (.'+ext+')'); return; }
+    mcqSetKey(res,'Fail: '+file.name);
+  }catch(e){toast('Gagal baca skema: '+e.message);}
+  const inp=document.getElementById('mcq-key-file');if(inp)inp.value='';
+}
+function mcqClearKey(){_mcq.key={};_mcq.keySrc='';mcqRenderKey();mcqRecompute();}
+
+function mcqRenderKey(){
+  const el=document.getElementById('mcq-key-grid');
+  const nums=Object.keys(_mcq.key).map(Number).sort((a,b)=>a-b);
+  if(!nums.length){el.innerHTML='<p class="text-sm" style="color:var(--text3)">Belum ada kunci jawapan. Pilih salah satu cara di atas.</p>';return;}
+  el.innerHTML=`<div class="text-xs" style="margin-bottom:8px;color:var(--text3)">${nums.length} soalan · sumber: ${mcqEsc(_mcq.keySrc||'-')} · sila semak dan betulkan jika perlu</div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px">`
+    +nums.map(n=>`<label style="display:flex;align-items:center;gap:6px;border:0.5px solid var(--border);border-radius:var(--radius);padding:4px 8px;font-size:12px">
+        <span style="color:var(--text3);min-width:26px">Q${n}</span>
+        <select style="border:none;background:none;font-weight:600;color:var(--blue)" onchange="_mcq.key[${n}]=this.value;_mcq.keySrc=(_mcq.keySrc||'')+' (diubah)';mcqRecompute()">
+          ${['A','B','C','D','E'].map(x=>`<option${_mcq.key[n]===x?' selected':''}>${x}</option>`).join('')}
+        </select></label>`).join('')
+    +`</div><div style="margin-top:8px"><button class="btn-sm danger" onclick="mcqClearKey()">Kosongkan kunci</button></div>`;
+}
+
+// ── PDF reading (pdf.js loaded on demand) ────────────────
+function mcqEnsurePdfJs(){
+  if(window.pdfjsLib)return Promise.resolve();
+  if(_mcq.pdfReady)return _mcq.pdfReady;
+  _mcq.pdfReady=new Promise((resolve,reject)=>{
+    const s=document.createElement('script');
+    s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    s.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';resolve();};
+    s.onerror=()=>{_mcq.pdfReady=null;reject(new Error('Pustaka PDF tidak dapat dimuat — semak sambungan internet'));};
+    document.head.appendChild(s);
+  });
+  return _mcq.pdfReady;
+}
+async function mcqReadPdfRows(file){
+  await mcqEnsurePdfJs();
+  const doc=await window.pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  let rows=[];
+  for(let p=1;p<=doc.numPages;p++){
+    const tc=await (await doc.getPage(p)).getTextContent();
+    rows=rows.concat(mcqRowsFromPdfItems(tc.items.map(i=>({str:i.str,x:i.transform[4],y:i.transform[5]}))));
+  }
+  if(!rows.length)throw new Error('PDF ini tiada teks (mungkin imbasan) — tidak disokong');
+  return rows;
+}
+
+// ── Step 3: student scripts ──────────────────────────────
+async function mcqRunCheck(fileList){
+  const files=Array.from(fileList||[]);
+  if(!files.length)return;
+  if(!Object.keys(_mcq.key).length){toast('Sila tetapkan kunci jawapan dahulu (langkah 2)');return;}
+  if(!mcqAssess()){toast('Pilih penilaian Gradebook dahulu (langkah 1)');return;}
+  const status=document.getElementById('mcq-progress');
+  const roster=mcqRoster();
+  const fresh=[];
+  for(let i=0;i<files.length;i++){
+    const f=files[i];
+    status.textContent='Membaca '+(i+1)+'/'+files.length+': '+f.name;
+    const row={id:'r'+Date.now().toString(36)+'_'+i,file:f.name,mod:f.lastModified||0,error:'',ex:null,match:null,studentMatric:'',include:true,dup:false};
+    try{
+      const ext=f.name.split('.').pop().toLowerCase();
+      if(ext==='pdf')row.ex=mcqExtractFromRows(await mcqReadPdfRows(f));
+      else if(['xlsx','xls','xlsm'].includes(ext))row.ex=mcqExtractFromWorkbook(XLSX.read(await f.arrayBuffer(),{type:'array'}),XLSX);
+      else throw new Error('Jenis fail tidak disokong (.'+ext+')');
+      if(!row.ex.nAnswered)throw new Error('Tiada jawapan dikesan dalam fail ini');
+      row.match=mcqMatchStudent(row.ex,roster,f.name);
+      row.studentMatric=row.match.student?row.match.student.matric:'';
+    }catch(e){row.error=e.message;row.include=false;}
+    fresh.push(row);
+  }
+  status.textContent='';
+  _mcq.rows=_mcq.rows.concat(fresh);
+  // Same student sent twice → keep the most recently modified file
+  const by={};
+  _mcq.rows.forEach(r=>{if(!r.error&&r.studentMatric)(by[r.studentMatric]=by[r.studentMatric]||[]).push(r);});
+  Object.values(by).forEach(list=>{
+    if(list.length>1){list.sort((a,b)=>b.mod-a.mod);list.forEach((r,i)=>{r.include=(i===0);});}
+  });
+  mcqFlagDuplicates();
+  mcqRecompute();
+  const inp=document.getElementById('mcq-files');if(inp)inp.value='';
+}
+function mcqFlagDuplicates(){
+  const cnt={};
+  _mcq.rows.forEach(r=>{if(!r.error&&r.studentMatric)cnt[r.studentMatric]=(cnt[r.studentMatric]||0)+1;});
+  _mcq.rows.forEach(r=>{r.dup=!r.error&&!!r.studentMatric&&cnt[r.studentMatric]>1;});
+}
+
+function mcqRecompute(){
+  const a=mcqAssess();
+  const total=Object.keys(_mcq.key).length;
+  _mcq.rows.forEach(r=>{
+    if(!r.ex)return;
+    r.result=mcqScore(_mcq.key,r.ex.answers);
+    r.mark=(a&&total>0)?mcqRound2(r.result.correct/total*a.maxScore):0;
+  });
+  mcqRenderResults();
+}
+function mcqToggle(id){const r=_mcq.rows.find(x=>x.id===id);if(r){r.include=!r.include;mcqRecompute();}}
+function mcqRemoveRow(id){_mcq.rows=_mcq.rows.filter(x=>x.id!==id);mcqFlagDuplicates();mcqRecompute();}
+function mcqPickStudent(id,matric){
+  const r=_mcq.rows.find(x=>x.id===id);if(!r)return;
+  r.studentMatric=matric;
+  r.match={student:getStudent(matric)||null,how:'dipilih',conf:matric?'ok':'none'};
+  mcqFlagDuplicates();mcqRecompute();
+}
+function mcqClearRows(){_mcq.rows=[];mcqRenderResults();}
+
+function mcqIncluded(){return _mcq.rows.filter(r=>r.ex&&r.include&&r.studentMatric);}
+function mcqNonSubmitters(){
+  const got=new Set(mcqIncluded().map(r=>r.studentMatric));
+  return mcqRoster().filter(s=>!got.has(s.matric));
+}
+
+function mcqRenderResults(){
+  const el=document.getElementById('mcq-results');
+  if(!el)return;
+  if(!_mcq.rows.length){el.innerHTML='';return;}
+  const a=mcqAssess();
+  const roster=mcqRoster();
+  const total=Object.keys(_mcq.key).length;
+  const inc=mcqIncluded();
+  const nonsub=mcqNonSubmitters();
+  const marks=inc.map(r=>r.result?r.result.correct/Math.max(total,1)*100:0);
+  const avg=marks.length?Math.round(marks.reduce((x,y)=>x+y,0)/marks.length):0;
+  const sets={};_mcq.rows.forEach(r=>{if(r.ex&&r.ex.set)sets[r.ex.set]=(sets[r.ex.set]||0)+1;});
+  const setKeys=Object.keys(sets);
+  const warn=[];
+  if(setKeys.length>1)warn.push('Skrip ada set berbeza ('+setKeys.map(k=>'Set '+k+': '+sets[k]).join(', ')+') — pastikan kunci jawapan sepadan dengan set yang betul.');
+  const unmatched=_mcq.rows.filter(r=>r.ex&&!r.studentMatric).length;
+  if(unmatched)warn.push(unmatched+' skrip belum dipadankan dengan pelajar — pilih pelajar pada lajur "Pelajar".');
+  const dupSame=(()=>{const c={};inc.forEach(r=>c[r.studentMatric]=(c[r.studentMatric]||0)+1);return Object.values(c).some(v=>v>1);})();
+  if(dupSame)warn.push('Ada pelajar yang dua skripnya dipilih serentak — nyahpilih salah satu sebelum menulis ke Gradebook.');
+  const ia=mcqItemAnalysis(_mcq.key,inc.map(r=>r.ex.answers)).slice().sort((x,y)=>x.pct-y.pct).slice(0,5);
+
+  const opts=roster.map(s=>`<option value="${mcqEsc(s.matric)}">${mcqEsc(s.name)} (${mcqEsc(s.matric)})</option>`).join('');
+  const rowsHtml=_mcq.rows.map(r=>{
+    if(r.error){
+      return `<tr style="background:var(--red-bg)"><td></td><td class="text-xs" style="font-family:var(--mono)">${mcqEsc(r.file)}</td><td colspan="6" style="color:var(--red);font-size:12px">❌ ${mcqEsc(r.error)}</td><td><button class="btn-sm danger" onclick="mcqRemoveRow('${r.id}')">✕</button></td></tr>`;
+    }
+    const conf=!r.studentMatric?'none':(r.match&&r.match.conf)||'ok';
+    const badge=conf==='ok'?'<span class="badge green">Padan</span>':conf==='check'?`<span class="badge amber" title="Dipadankan melalui ${mcqEsc(r.match&&r.match.how)}">Semak</span>`:'<span class="badge red">Tiada padanan</span>';
+    const wrong=r.result?r.result.wrong.map(w=>'Q'+w.q+' '+w.got+'→'+w.exp).concat(r.result.blank.map(q=>'Q'+q+' kosong')).join(', '):'';
+    const sel=`<select style="max-width:230px;font-size:12px" onchange="mcqPickStudent('${r.id}',this.value)"><option value="">— pilih pelajar —</option>${opts.replace('value="'+mcqEsc(r.studentMatric)+'"','value="'+mcqEsc(r.studentMatric)+'" selected')}</select>`;
+    return `<tr style="${r.include?'':'opacity:.5'}">
+      <td><input type="checkbox" ${r.include?'checked':''} onchange="mcqToggle('${r.id}')"></td>
+      <td class="text-xs" style="font-family:var(--mono)">${mcqEsc(r.file)}${r.dup?' <span class="badge amber">Dua skrip</span>':''}</td>
+      <td class="text-xs"><div style="font-family:var(--mono)">${mcqEsc(r.ex.matricRaw||'—')}</div><div style="color:var(--text3)">${mcqEsc(r.ex.name||'')}</div></td>
+      <td>${mcqEsc(r.ex.set||'—')}</td>
+      <td>${sel}<div style="margin-top:3px">${badge}</div></td>
+      <td>${r.ex.nAnswered}/${total}</td>
+      <td><strong>${r.result?r.result.correct:0}/${total}</strong></td>
+      <td><strong>${r.mark}</strong>${a?'/'+a.maxScore:''}</td>
+      <td class="text-xs" style="color:var(--red);max-width:240px;white-space:normal">${mcqEsc(wrong)}${r.ex.notes&&r.ex.notes.length?'<div style="color:var(--amber)">'+mcqEsc(r.ex.notes.join('; '))+'</div>':''}</td>
+      <td><button class="btn-sm danger" onclick="mcqRemoveRow('${r.id}')">✕</button></td>
+    </tr>`;
+  }).join('');
+
+  el.innerHTML=`<div class="course-card">
+    <div class="course-card-head"><strong>4. Semak keputusan</strong><span class="text-xs">${a?mcqEsc(a.title)+' · '+a.maxScore+' markah':''}</span></div>
+    ${warn.map(w=>`<div style="margin-bottom:8px;padding:8px 12px;background:var(--amber-bg);color:var(--amber);border-radius:var(--radius);font-size:12px">⚠ ${mcqEsc(w)}</div>`).join('')}
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px">
+      <div class="stat-card"><div class="slabel">Dihantar (dipilih)</div><div class="sval" style="font-size:18px">${inc.length}/${roster.length}</div></div>
+      <div class="stat-card"><div class="slabel">Tidak hantar</div><div class="sval" style="font-size:18px">${nonsub.length}</div></div>
+      <div class="stat-card"><div class="slabel">Purata</div><div class="sval" style="font-size:18px">${avg}%</div></div>
+      <div class="stat-card"><div class="slabel">Tertinggi / Terendah</div><div class="sval" style="font-size:18px">${marks.length?Math.round(Math.max(...marks))+'% / '+Math.round(Math.min(...marks))+'%':'—'}</div></div>
+    </div>
+    <div style="overflow-x:auto"><table>
+      <thead><tr><th></th><th>Fail</th><th>Dibaca daripada fail</th><th>Set</th><th>Pelajar</th><th>Dijawab</th><th>Betul</th><th>Markah</th><th>Salah</th><th></th></tr></thead>
+      <tbody>${rowsHtml}</tbody>
+    </table></div>
+    ${ia.length?`<div class="text-xs" style="margin-top:10px;color:var(--text2)"><strong>Soalan paling ramai salah:</strong> ${ia.map(x=>'Q'+x.q+' ('+x.pct+'% betul)').join(' · ')}</div>`:''}
+    ${nonsub.length?`<label class="text-xs" style="display:flex;align-items:center;gap:6px;margin-top:10px"><input type="checkbox" id="mcq-zero" checked> Beri markah 0 kepada ${nonsub.length} pelajar yang tidak hantar (markah sedia ada tidak diubah)</label>
+      <details style="margin-top:6px"><summary class="text-xs" style="cursor:pointer">Senarai tidak hantar</summary>
+      <div class="text-xs" style="margin-top:6px;color:var(--text2)">${nonsub.map(s=>mcqEsc(s.name)+' ('+mcqEsc(s.matric)+')').join('<br>')}</div></details>`
+      :'<input type="checkbox" id="mcq-zero" checked style="display:none">'}
+    <div class="flex gap8" style="margin-top:14px;flex-wrap:wrap">
+      <button class="btn-sm primary" onclick="mcqCommit()">✓ Tulis markah ke Gradebook</button>
+      <button class="btn-sm" onclick="mcqExport()">↓ Eksport Excel</button>
+      <button class="btn-sm danger" onclick="mcqClearRows()">Kosongkan senarai</button>
+    </div>
+  </div>`;
+}
+
+// ── Write to Gradebook ───────────────────────────────────
+function mcqCommit(){
+  const a=mcqAssess();
+  if(!a){toast('Pilih penilaian Gradebook dahulu');return;}
+  const total=Object.keys(_mcq.key).length;
+  if(!total){toast('Kunci jawapan kosong');return;}
+  const inc=mcqIncluded();
+  if(!inc.length){toast('Tiada skrip yang dipilih dan dipadankan');return;}
+  const seen={};
+  for(const r of inc){
+    if(seen[r.studentMatric]){toast('Dua skrip dipilih untuk pelajar yang sama ('+r.studentMatric+') — nyahpilih salah satu');return;}
+    seen[r.studentMatric]=true;
+  }
+  const zero=!!(document.getElementById('mcq-zero')&&document.getElementById('mcq-zero').checked);
+  const nonsub=mcqNonSubmitters();
+  const overwrite=inc.filter(r=>{const v=getScore(r.studentMatric,a.id);return v!==null&&v!==undefined;}).length;
+  const msg='Tulis markah '+a.title+' ('+a.subject+') untuk '+inc.length+' pelajar ke Gradebook?'
+    +(overwrite?'\n'+overwrite+' markah sedia ada akan diganti.':'')
+    +(zero&&nonsub.length?'\n'+nonsub.length+' pelajar yang tidak hantar akan diberi 0 (markah sedia ada tidak diubah).':'');
+  if(!confirm(msg))return;
+  inc.forEach(r=>setScore(r.studentMatric,a.id,r.mark));
+  let zeroed=0,skipped=0;
+  if(zero){
+    nonsub.forEach(s=>{
+      const v=getScore(s.matric,a.id);
+      if(v===null||v===undefined){setScore(s.matric,a.id,0);zeroed++;}else skipped++;
+    });
+  }
+  DB.mcqChecks=DB.mcqChecks||{};
+  DB.mcqChecks[a.id]={
+    subject:a.subject,savedAt:Date.now(),key:Object.assign({},_mcq.key),
+    rows:inc.map(r=>({matric:r.studentMatric,name:r.ex.name||'',set:r.ex.set||'',file:r.file,answers:r.ex.answers}))
+  };
+  mcqOnAssessKeepKey();
+  renderGradebook(a.subject);
+  toast('✓ '+inc.length+' markah ditulis ke Gradebook'+(zeroed?', '+zeroed+' diberi 0':'')+(skipped?' ('+skipped+' tidak hantar sudah ada markah — tidak diubah)':''));
+}
+function mcqOnAssessKeepKey(){
+  // refresh banner after saving, keep current rows and key on screen
+  const rec=(DB.mcqChecks||{})[_mcq.assessId];
+  const b=document.getElementById('mcq-saved-banner');
+  if(rec)b.innerHTML=`<div style="margin-top:10px;padding:10px 12px;background:var(--green-bg);border-radius:var(--radius);font-size:12px;color:var(--green)">Disimpan: ${rec.rows.length} skrip. Rekod ini boleh di-mark semula jika kunci dibetulkan.</div>`;
+}
+
+function mcqRemarkSaved(){
+  const rec=(DB.mcqChecks||{})[_mcq.assessId];
+  if(!rec){toast('Tiada rekod tersimpan');return;}
+  if(!Object.keys(_mcq.key).length)_mcq.key=Object.assign({},rec.key);
+  _mcq.rows=rec.rows.map((r,i)=>({
+    id:'sv'+i,file:r.file||'(tersimpan)',mod:0,error:'',dup:false,include:true,
+    ex:{matric:r.matric,matricRaw:r.matric,name:r.name||'',set:r.set||'',answers:r.answers,nAnswered:Object.keys(r.answers).length,notes:[]},
+    match:{student:getStudent(r.matric)||null,how:'tersimpan',conf:'ok'},studentMatric:r.matric
+  }));
+  mcqRecompute();
+  toast('Rekod tersimpan dimuat — semak kunci, kemudian tulis semula ke Gradebook');
+}
+
+// ── Export ───────────────────────────────────────────────
+function mcqExport(){
+  const a=mcqAssess();
+  if(!a||!_mcq.rows.length){toast('Tiada keputusan untuk dieksport');return;}
+  const total=Object.keys(_mcq.key).length;
+  const inc=mcqIncluded().slice().sort((x,y)=>String(x.studentMatric).localeCompare(String(y.studentMatric)));
+  const sheet1=[['No','Matrik','Nama','Set','Fail','Betul','Jumlah soalan','Markah ('+a.maxScore+')','Peratus','Soalan salah']].concat(
+    inc.map((r,i)=>{const s=getStudent(r.studentMatric);return [i+1,r.studentMatric,s?s.name:(r.ex.name||''),r.ex.set||'',r.file,r.result.correct,total,r.mark,total?r.result.correct/total:0,
+      r.result.wrong.map(w=>'Q'+w.q+' '+w.got+'->'+w.exp).concat(r.result.blank.map(q=>'Q'+q+' kosong')).join(', ')];}));
+  const sheet2=[['Matrik','Nama','Status']].concat(mcqNonSubmitters().map(s=>[s.matric,s.name,'Tidak hantar']));
+  const sheet3=[['Soalan','Kunci','Betul','Bilangan skrip','% betul']].concat(
+    mcqItemAnalysis(_mcq.key,inc.map(r=>r.ex.answers)).map(x=>['Q'+x.q,x.key,x.correct,x.n,x.n?x.correct/x.n:0]));
+  const wb=XLSX.utils.book_new();
+  const w1=XLSX.utils.aoa_to_sheet(sheet1);w1['!cols']=[{wch:4},{wch:16},{wch:36},{wch:5},{wch:30},{wch:7},{wch:8},{wch:12},{wch:9},{wch:50}];
+  for(let i=1;i<sheet1.length;i++){const c=w1[XLSX.utils.encode_cell({r:i,c:8})];if(c)c.z='0%';}
+  XLSX.utils.book_append_sheet(wb,w1,'Keputusan');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sheet2),'Tidak hantar');
+  const w3=XLSX.utils.aoa_to_sheet(sheet3);
+  for(let i=1;i<sheet3.length;i++){const c=w3[XLSX.utils.encode_cell({r:i,c:4})];if(c)c.z='0%';}
+  XLSX.utils.book_append_sheet(wb,w3,'Analisis soalan');
+  XLSX.writeFile(wb,('MCQ_'+a.subject+'_'+a.title).replace(/[^\w\- ]+/g,'')+'.xlsx');
+}
 
 </script>
 </body>
