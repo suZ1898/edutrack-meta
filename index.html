@@ -78,6 +78,34 @@
   .panel-header p{font-size:13px;color:var(--text2);margin-top:2px}
 
   /* CARDS */
+  .dx-filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-left:auto;margin-right:10px}
+  .dx-filters select{padding:7px 10px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--bg2);font-size:12px;font-family:var(--font);color:var(--text);cursor:pointer}
+  .dx-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:12px}
+  .dx-kpi{background:var(--bg2);border:0.5px solid var(--border);border-radius:var(--radius-lg);padding:14px 16px 14px 20px;position:relative;overflow:hidden}
+  .dx-kpi:before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c,var(--blue))}
+  .dx-kpi .l{font-size:11px;color:var(--text3);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+  .dx-kpi .v{font-size:30px;font-weight:600;margin-top:4px;color:var(--c,var(--blue));line-height:1.1}
+  .dx-kpi .d{font-size:11px;color:var(--text3);margin-top:4px}
+  .dx-insight{display:flex;flex-wrap:wrap;gap:8px 18px;background:var(--blue-bg);border:0.5px solid var(--blue-light);color:var(--blue);border-radius:var(--radius-lg);padding:10px 14px;font-size:12px;margin-bottom:12px}
+  .dx-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
+  .dx-card{background:var(--bg2);border:0.5px solid var(--border);border-radius:var(--radius-lg);padding:16px 18px;min-width:0}
+  .dx-card h3{font-size:13px;font-weight:600;margin-bottom:2px}
+  .dx-card .sub{font-size:11px;color:var(--text3);margin-bottom:14px}
+  .dx-bar{height:9px;background:var(--bg3);border-radius:99px;overflow:hidden}
+  .dx-fill{height:100%;border-radius:99px}
+  .dx-row{display:grid;grid-template-columns:minmax(90px,1.3fr) 2fr 46px;gap:10px;align-items:center;margin-bottom:10px;font-size:12px}
+  .dx-row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dx-row .p{text-align:right;font-weight:600;font-family:var(--mono)}
+  .dx-cols{display:flex;align-items:flex-end;gap:8px;height:170px;padding-top:6px}
+  .dx-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+  .dx-col .b{width:100%;max-width:40px;border-radius:7px 7px 0 0;min-height:3px}
+  .dx-col .n{font-size:11px;font-weight:600;margin-bottom:3px}
+  .dx-col .g{font-size:11px;color:var(--text2);margin-top:6px;font-weight:600}
+  .dx-empty{font-size:12px;color:var(--text3);padding:14px 0;text-align:center}
+  .dx-tbl{width:100%;border-collapse:collapse;font-size:12px}
+  .dx-tbl th{text-align:left;font-size:11px;color:var(--text3);font-weight:600;padding:6px 8px;border-bottom:0.5px solid var(--border);position:sticky;top:0;background:var(--bg2)}
+  .dx-tbl td{padding:7px 8px;border-bottom:0.5px solid var(--border);vertical-align:middle}
+  @media(max-width:1100px){.dx-kpis{grid-template-columns:repeat(2,1fr)}.dx-grid{grid-template-columns:1fr}}
   .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:1.5rem}
   .stat-card{background:var(--bg2);border:0.5px solid var(--border);border-radius:var(--radius);padding:1rem 1.25rem}
   .stat-card .slabel{font-size:11px;font-weight:500;color:var(--text3);margin-bottom:4px}
@@ -363,15 +391,11 @@
       <div class="panel active" id="admin-overview">
         <div class="panel-header">
           <div><h2>Dashboard</h2><p id="dash-semester-label">Semester overview for all your classes</p></div>
+          <div class="dx-filters" id="dash-filters"></div>
           <button class="btn-sm primary" onclick="openModal('modal-add-assessment')">+ New Assessment</button>
         </div>
-        <div class="stat-grid" id="main-dash-stats">
-          <div class="stat-card blue"><div class="slabel">Total Students</div><div class="sval" id="stat-total-students">—</div><div class="sdesc" id="stat-subjects-count"></div></div>
-          <div class="stat-card green"><div class="slabel">Avg. Score</div><div class="sval" id="stat-avg-score">—</div><div class="sdesc">This semester</div></div>
-          <div class="stat-card amber"><div class="slabel">Pending Marks</div><div class="sval" id="stat-pending">—</div><div class="sdesc">Submissions to grade</div></div>
-          <div class="stat-card teal"><div class="slabel">Assessments</div><div class="sval" id="stat-assessments">—</div><div class="sdesc">Active this semester</div></div>
-        </div>
-        <div class="grid2" id="main-dash-subject-cards"></div>
+        <div class="dx-kpis" id="dash-kpis"></div>
+        <div id="dash-analytics"></div>
         <div style="margin-top:1.25rem" class="table-wrap">
           <div style="padding:12px 14px;border-bottom:0.5px solid var(--border)"><strong style="font-size:13px">Recent Submissions</strong></div>
           <table>
@@ -1266,6 +1290,31 @@
   </div>
 </div>
 
+<!-- PART MARKS MODAL -->
+<div class="modal-overlay" id="modal-part-marks">
+  <div class="modal" style="max-width:1040px;width:96vw">
+    <div class="modal-header"><h3>Markah Per Soalan</h3><button class="modal-close" onclick="closeModal('modal-part-marks')">✕</button></div>
+    <p class="text-sm" style="margin-bottom:10px">Tetapkan soalan dan markah setiap soalan, kemudian masukkan markah pelajar. Jumlah dikira automatik dan boleh dihantar ke Gradebook. Data ini digunakan untuk Analisis Soalan di Dashboard.</p>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+      <select id="pm-assess" onchange="pmLoad(this.value)" style="padding:7px 10px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--bg2);font-size:13px;font-family:var(--font);color:var(--text)"></select>
+      <span id="pm-check" style="font-size:12px;font-weight:600"></span>
+    </div>
+    <div style="font-size:12px;font-weight:600;margin-bottom:6px">1. Struktur soalan</div>
+    <div id="pm-defs" style="margin-bottom:12px"></div>
+    <div style="font-size:12px;font-weight:600;margin-bottom:6px">2. Markah pelajar</div>
+    <div style="display:flex;gap:8px;align-items:flex-start;margin-bottom:8px;flex-wrap:wrap">
+      <textarea id="pm-paste" rows="3" placeholder="Tampal dari Excel: matric diikuti markah mengikut susunan soalan (tab atau koma)" style="flex:1;min-width:260px;font-family:var(--mono);font-size:11px;padding:6px 8px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--bg2);color:var(--text)"></textarea>
+      <button class="btn-sm" onclick="pmPaste()">Isi dari tampalan</button>
+    </div>
+    <div id="pm-grid" style="max-height:340px;overflow:auto;border:0.5px solid var(--border);border-radius:var(--radius)"></div>
+    <div class="modal-footer" style="flex-wrap:wrap;gap:8px">
+      <label style="font-size:12px;margin-right:auto"><input type="checkbox" id="pm-overwrite"/> Kemas kini markah Gradebook walaupun sudah ada markah berbeza</label>
+      <button class="btn-sm" onclick="closeModal('modal-part-marks')">Batal</button>
+      <button class="btn-sm primary" onclick="pmSave()">Simpan</button>
+    </div>
+  </div>
+</div>
+
 <!-- IMPORT MARKS MODAL -->
 <div class="modal-overlay" id="modal-import-marks">
   <div class="modal" style="max-width:760px">
@@ -2078,6 +2127,7 @@ function updateAdminSidebar(){
 }
 
 function renderDashboardSummary(){
+  try{renderDashboardPro();}catch(e){console.error('renderDashboardPro failed',e);}
   const subjects=getLecturerSubjects();
 
   // ── Top stat cards ─────────────────────────────────────
@@ -2109,7 +2159,6 @@ function renderDashboardSummary(){
   if(el('stat-avg-score'))el('stat-avg-score').textContent=avgScore!==null?avgScore+'%':'—';
   if(el('stat-pending'))el('stat-pending').textContent=pending;
   if(el('stat-assessments'))el('stat-assessments').textContent=totalAssessments;
-  if(el('dash-semester-label'))el('dash-semester-label').textContent='Semester overview — '+(DB.lecturer.currentSemester||'');
 
   // ── Per-subject cards ──────────────────────────────────
   const cardsEl=el('main-dash-subject-cards');
@@ -2147,6 +2196,253 @@ function renderDashboardSummary(){
       </div>`;
     }).join('');
   }
+}
+
+
+/* ═══════════ DASHBOARD (analytics) ═══════════ */
+let _dx={subject:'ALL',scope:'cur',entry:'',sort:'hard'};
+function dxEsc(v){return String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function dxCol(p){return p>=70?'var(--green)':p>=50?'var(--amber)':'var(--red)'}
+function dxBar(p,col){return`<div class="dx-bar"><div class="dx-fill" style="width:${Math.max(0,Math.min(100,p))}%;background:${col||dxCol(p)}"></div></div>`}
+function dxAll(){
+  const cur={id:'cur',label:(DB.lecturer&&DB.lecturer.currentSemester)||'Semester ini',isCurrent:true,students:DB.students||[],assessments:DB.assessments||[],scores:DB.scores||{},mcq:DB.mcqChecks||{},pdefs:DB.partDefs||{},pscores:DB.partScores||{},quizzes:(typeof QDB!=='undefined'&&QDB.quizzes)||[],qsubs:(typeof QDB!=='undefined'&&QDB.submissions)||[]};
+  const arcs=(DB.semesterArchives||[]).map(a=>({id:a.id,label:a.semester,isCurrent:false,students:a.students||[],assessments:a.assessments||[],scores:a.scores||{},mcq:a.mcqChecks||{},pdefs:a.partDefs||{},pscores:a.partScores||{},quizzes:(a.QDB&&a.QDB.quizzes)||[],qsubs:(a.QDB&&a.QDB.submissions)||[]}));
+  return[...arcs,cur];
+}
+function dxSets(){const all=dxAll();if(_dx.scope==='all')return all;if(_dx.scope==='cur')return all.filter(d=>d.isCurrent);return all.filter(d=>d.id===_dx.scope);}
+function dxSubjectsOf(ds){
+  const set=new Set(ds.assessments.map(a=>a.subject));
+  if(ds.isCurrent)getLecturerSubjects().forEach(c=>set.add(c));
+  return[...set].filter(c=>_dx.subject==='ALL'||c===_dx.subject);
+}
+function dxCompute(ds,matric,subj){
+  const as=ds.assessments.filter(a=>a.subject===subj);
+  let earned=0,assessed=0,all=0,missing=0;
+  as.forEach(a=>{
+    const w=parseFloat(a.weight)||0;all+=w;
+    const v=ds.scores[matric]?ds.scores[matric][a.id]:null;
+    if(v===null||v===undefined||v===''){missing++;return}
+    earned+=v/(a.maxScore||100)*w;assessed+=w;
+  });
+  return{earned,assessed,all,missing,pct:assessed>0?earned/assessed*100:null,complete:as.length>0&&missing===0};
+}
+function dxRows(sets){
+  const rows=[];
+  sets.forEach(ds=>dxSubjectsOf(ds).forEach(subj=>{
+    ds.students.filter(s=>(s.subjects||[]).includes(subj)).forEach(st=>{
+      const g=dxCompute(ds,st.matric,subj);
+      rows.push({ds,subj,matric:st.matric,name:st.name||st.matric,...g});
+    });
+  }));
+  return rows;
+}
+function dxSet(k,v){_dx[k]=v;if(k==='subject'||k==='scope')_dx.entry='';renderDashboardPro();}
+
+/* item-analysis sources: MCQ Checker records and Questions Builder quizzes */
+function dxEntries(sets){
+  const out=[];
+  sets.forEach(ds=>{
+    Object.keys(ds.mcq||{}).forEach(aid=>{
+      const rec=ds.mcq[aid],a=ds.assessments.find(x=>x.id===aid);
+      if(!rec||!rec.rows||!rec.rows.length)return;
+      const subj=(a&&a.subject)||rec.subject;
+      if(_dx.subject!=='ALL'&&subj!==_dx.subject)return;
+      out.push({key:ds.id+'|m|'+aid,type:'mcq',ds,a,subj,rec,n:rec.rows.length,label:`${ds.label} · ${subj} · ${a?a.title:'MCQ'} (${rec.rows.length} skrip)`});
+    });
+    Object.keys(ds.pdefs||{}).forEach(aid=>{
+      const a=ds.assessments.find(x=>x.id===aid),defs=ds.pdefs[aid],sc=(ds.pscores||{})[aid]||{};
+      if(!a||!defs||!defs.length||!Object.keys(sc).length)return;
+      if(_dx.subject!=='ALL'&&a.subject!==_dx.subject)return;
+      out.push({key:ds.id+'|p|'+aid,type:'parts',ds,a,subj:a.subject,defs,sc,n:Object.keys(sc).length,label:`${ds.label} · ${a.subject} · ${a.title} — markah per soalan (${Object.keys(sc).length} pelajar)`});
+    });
+    ds.assessments.filter(a=>a.qbQuizId).forEach(a=>{
+      if(_dx.subject!=='ALL'&&a.subject!==_dx.subject)return;
+      const quiz=ds.quizzes.find(q=>q.id===a.qbQuizId);if(!quiz)return;
+      const subs=ds.qsubs.filter(x=>x.quizId===quiz.id);
+      if(!subs.length||!quiz.questions.some(q=>q.type==='mcq'))return;
+      out.push({key:ds.id+'|q|'+a.id,type:'quiz',ds,a,subj:a.subject,quiz,subs,n:subs.length,label:`${ds.label} · ${a.subject} · ${a.title} (${subs.length} jawapan)`});
+    });
+  });
+  return out;
+}
+function dxAnalyse(e){
+  const items=[];
+  if(e.type==='parts'){
+    e.defs.forEach((d,i)=>{
+      const vals=[];Object.keys(e.sc).forEach(m=>{const v=e.sc[m][d.id];if(v!==undefined&&v!==''&&v!==null)vals.push(parseFloat(v)||0);});
+      const max=parseFloat(d.max)||0;
+      const n=vals.length;
+      const avgPct=n&&max?vals.reduce((x,y)=>x+y,0)/n/max*100:0;
+      const full=vals.filter(v=>v>=max).length,zero=vals.filter(v=>v<=0).length;
+      items.push({kind:'parts',no:i+1,label:d.label||('Q'+(i+1)),text:d.topic||'',max,ok:full,zero,n,pct:Math.round(avgPct),key:fmtN(max),avgMark:n?vals.reduce((x,y)=>x+y,0)/n:0,top:null,blank:0});
+    });
+    return items;
+  }
+  if(e.type==='mcq'){
+    const key=e.rec.key||{};
+    Object.keys(key).map(Number).sort((x,y)=>x-y).forEach(q=>{
+      let ok=0,blank=0;const wrong={};
+      e.rec.rows.forEach(r=>{
+        const v=(r.answers||{})[q];
+        if(v===undefined||v===null||v==='')blank++;
+        else if(v===key[q])ok++;
+        else wrong[v]=(wrong[v]||0)+1;
+      });
+      const top=Object.entries(wrong).sort((x,y)=>y[1]-x[1])[0];
+      items.push({no:q,label:'Q'+q,text:'',key:key[q],ok,n:e.n,blank,pct:Math.round(ok/e.n*100),top:top?{opt:top[0],c:top[1]}:null});
+    });
+  } else {
+    e.quiz.questions.filter(q=>q.type==='mcq').forEach((qs,i)=>{
+      let ok=0,blank=0;const wrong={};
+      e.subs.forEach(sub=>{
+        const v=(sub.answers||{})[qs.id];
+        if(v===undefined||v===null||v==='')blank++;
+        else if(v===qs.correct)ok++;
+        else wrong[v]=(wrong[v]||0)+1;
+      });
+      const top=Object.entries(wrong).sort((x,y)=>y[1]-x[1])[0];
+      const L=n=>String.fromCharCode(65+Number(n));
+      items.push({no:i+1,label:'Q'+(i+1),text:qs.text||'',key:L(qs.correct),ok,n:e.n,blank,pct:Math.round(ok/e.n*100),top:top?{opt:L(top[0]),c:top[1]}:null});
+    });
+  }
+  return items;
+}
+
+function renderDashboardPro(){
+  const kEl=document.getElementById('dash-kpis'),aEl=document.getElementById('dash-analytics'),fEl=document.getElementById('dash-filters');
+  if(!kEl||!aEl)return;
+  const all=dxAll();
+  // validate state
+  if(_dx.scope!=='cur'&&_dx.scope!=='all'&&!all.some(d=>d.id===_dx.scope))_dx.scope='cur';
+  const subjSet=new Set(getLecturerSubjects());all.forEach(d=>d.assessments.forEach(a=>subjSet.add(a.subject)));
+  if(_dx.subject!=='ALL'&&!subjSet.has(_dx.subject))_dx.subject='ALL';
+  const semName=(DB.lecturer&&DB.lecturer.currentSemester)||'';
+  if(fEl){
+    fEl.innerHTML=`<select onchange="dxSet('subject',this.value)"><option value="ALL">Semua subjek</option>${[...subjSet].map(c=>`<option value="${c}" ${_dx.subject===c?'selected':''}>${c}</option>`).join('')}</select>
+      <select onchange="dxSet('scope',this.value)"><option value="cur" ${_dx.scope==='cur'?'selected':''}>Semester ini${semName?' ('+dxEsc(semName)+')':''}</option>
+      ${all.filter(d=>!d.isCurrent).map(d=>`<option value="${d.id}" ${_dx.scope===d.id?'selected':''}>${dxEsc(d.label)} (arkib)</option>`).join('')}
+      <option value="all" ${_dx.scope==='all'?'selected':''}>Semua semester</option></select>`;
+  }
+  const lbl=document.getElementById('dash-semester-label');
+  const sets=dxSets();
+  if(lbl)lbl.textContent=(_dx.scope==='all'?'Semua semester':sets[0]?sets[0].label:'')+' · '+(_dx.subject==='ALL'?'semua subjek':_dx.subject);
+  const rows=dxRows(sets);
+  const scored=rows.filter(r=>r.pct!==null);
+  const avg=scored.length?scored.reduce((x,r)=>x+r.pct,0)/scored.length:null;
+  const pass=scored.filter(r=>r.pct>=50).length;
+  const risk=scored.filter(r=>r.pct<50).length;
+  const pending=sets.some(d=>d.isCurrent)?(DB.submissions||[]).filter(x=>x.status==='pending').length:0;
+  // assessment aggregate (by subject+title)
+  const aggMap=new Map();
+  sets.forEach(ds=>dxSubjectsOf(ds).forEach(subj=>{
+    const stud=ds.students.filter(s=>(s.subjects||[]).includes(subj));
+    ds.assessments.filter(a=>a.subject===subj).forEach(a=>{
+      const k=subj+'|'+a.title;
+      if(!aggMap.has(k))aggMap.set(k,{subj,title:a.title,w:a.weight,max:a.maxScore,pcts:[],N:0});
+      const g=aggMap.get(k);g.N+=stud.length;
+      stud.forEach(st=>{const v=ds.scores[st.matric]?ds.scores[st.matric][a.id]:null;if(v!==null&&v!==undefined&&v!==''&&a.maxScore)g.pcts.push(v/a.maxScore*100);});
+    });
+  }));
+  const aggs=[...aggMap.values()].map(g=>({...g,n:g.pcts.length,avg:g.pcts.length?g.pcts.reduce((x,y)=>x+y,0)/g.pcts.length:null,min:g.pcts.length?Math.min(...g.pcts):null,max2:g.pcts.length?Math.max(...g.pcts):null}));
+  const doneItems=aggs.filter(g=>g.n>0).length;
+  const enrolled=rows.length;
+
+  kEl.innerHTML=[
+    ['Pelajar',enrolled,'var(--blue)',(_dx.subject==='ALL'?'merentas semua subjek':_dx.subject)],
+    ['Purata markah',avg!==null?avg.toFixed(1)+'%':'—','var(--teal)','setakat markah yang ada'],
+    ['Kadar lulus',scored.length?Math.round(pass/scored.length*100)+'%':'—','var(--green)','gred C (50%) dan ke atas'],
+    ['Perlu perhatian',risk,'var(--red)','di bawah 50% setakat ini'],
+    ['Item dinilai',aggs.length?doneItems+'/'+aggs.length:'—','var(--amber)',pending?pending+' penyerahan menunggu markah':'tiada penyerahan menunggu']
+  ].map(([l,v,c,d])=>`<div class="dx-kpi" style="--c:${c}"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
+
+  // ── grade distribution
+  const scale=getGradeScale().slice().sort((a,b)=>b.min-a.min);
+  const counts={};scale.forEach(r=>counts[r.grade]=0);
+  scored.forEach(r=>{const g=gradeRow(r.pct).grade;counts[g]=(counts[g]||0)+1;});
+  const mx=Math.max(1,...Object.values(counts));
+  const gradeCol=g=>{const r=scale.find(x=>x.grade===g);return r&&r.gp>=3.5?'var(--green)':r&&r.gp>=2?'var(--amber)':'var(--red)'};
+  const distHTML=scored.length?`<div class="dx-cols">${scale.map(r=>`<div class="dx-col"><div class="n">${counts[r.grade]||''}</div><div class="b" style="height:${Math.round((counts[r.grade]||0)/mx*120)}px;background:${gradeCol(r.grade)};opacity:${counts[r.grade]?1:.18}"></div><div class="g">${dxEsc(r.grade)}</div></div>`).join('')}</div>`:'<div class="dx-empty">Belum ada markah untuk dikira.</div>';
+
+  // ── per assessment
+  const aggHTML=aggs.length?aggs.map(g=>`<div class="dx-row" title="${g.n} daripada ${g.N} pelajar ada markah${g.min!==null?' · terendah '+g.min.toFixed(0)+'% · tertinggi '+g.max2.toFixed(0)+'%':''}">
+      <div class="t">${dxEsc(g.title)}${_dx.subject==='ALL'&&new Set(aggs.map(x=>x.subj)).size>1?` <span style="color:var(--text3);font-size:10px;font-family:var(--mono)">${dxEsc(g.subj)}</span>`:''}<div style="font-size:10px;color:var(--text3)">${fmtN(g.w)}% · ${g.n}/${g.N} dinilai</div></div>
+      ${g.avg!==null?dxBar(g.avg):'<div class="dx-bar"></div>'}
+      <div class="p" style="color:${g.avg!==null?dxCol(g.avg):'var(--text3)'}">${g.avg!==null?Math.round(g.avg)+'%':'—'}</div></div>`).join(''):'<div class="dx-empty">Tiada penilaian lagi.</div>';
+
+  // ── at risk
+  const atRisk=scored.filter(r=>r.pct<60).sort((x,y)=>x.pct-y.pct).slice(0,8);
+  const riskHTML=atRisk.length?atRisk.map(r=>`<div class="dx-row" style="grid-template-columns:minmax(120px,1.6fr) 1.4fr 70px">
+      <div class="t">${dxEsc(String(r.name).split(' ').slice(0,3).join(' '))}<div style="font-size:10px;color:var(--text3);font-family:var(--mono)">${dxEsc(r.matric)} · ${dxEsc(r.subj)}${_dx.scope==='all'?' · '+dxEsc(r.ds.label):''}</div></div>
+      ${dxBar(r.pct)}
+      <div class="p" style="color:${dxCol(r.pct)}">${r.pct.toFixed(0)}% <span class="badge ${r.pct>=50?'amber':'red'}" style="font-size:10px">${gradeRow(r.pct).grade}</span></div></div>`).join(''):`<div class="dx-empty">${scored.length?'Tiada pelajar di bawah 60% setakat ini 👍':'Belum ada markah.'}</div>`;
+
+  // ── semester comparison
+  const cmpHTML=(()=>{
+    const subs=[...subjSet].filter(c=>_dx.subject==='ALL'||c===_dx.subject);
+    const blocks=all.map(ds=>{
+      const lines=subs.map(subj=>{
+        const stu=ds.students.filter(s=>(s.subjects||[]).includes(subj));
+        const ps=stu.map(s=>dxCompute(ds,s.matric,subj).pct).filter(v=>v!==null);
+        if(!ps.length)return'';
+        const a=ps.reduce((x,y)=>x+y,0)/ps.length;
+        return`<div class="dx-row" style="margin-bottom:6px"><div class="t" style="font-family:var(--mono);font-size:11px">${dxEsc(subj)}</div>${dxBar(a)}<div class="p" style="color:${dxCol(a)}">${Math.round(a)}%</div></div>`;
+      }).join('');
+      if(!lines)return'';
+      const on=(_dx.scope==='all')||(_dx.scope===ds.id)||(_dx.scope==='cur'&&ds.isCurrent);
+      return`<div style="margin-bottom:12px;${on?'':'opacity:.6'}"><div style="font-size:11px;font-weight:600;margin-bottom:5px">${dxEsc(ds.label)}${ds.isCurrent?' <span class="badge blue" style="font-size:10px">semasa</span>':''}</div>${lines}</div>`;
+    }).filter(Boolean);
+    return blocks.length?blocks.join(''):'<div class="dx-empty">Belum ada data.</div>';
+  })();
+
+  // ── item analysis
+  const entries=dxEntries(sets);
+  let itemHTML='';
+  if(!entries.length){
+    itemHTML=`<div class="dx-empty" style="padding:22px 10px">Belum ada data per soalan untuk dianalisis.<br>Analisis soalan muncul untuk penilaian yang disemak dengan <b>MCQ Checker</b> (selepas Simpan ke Gradebook), kuiz daripada <b>Questions Builder</b>, atau markah per soalan yang dimasukkan melalui Gradebook → <b>Markah per soalan</b> (sesuai untuk Mid-Term dan soalan berstruktur).</div>`;
+  } else {
+    if(!entries.some(e=>e.key===_dx.entry))_dx.entry=entries[0].key;
+    const e=entries.find(x=>x.key===_dx.entry);
+    let items=dxAnalyse(e);
+    const avgOk=items.length?Math.round(items.reduce((x,i)=>x+i.pct,0)/items.length):0;
+    const hard=items.filter(i=>i.pct<40).length;
+    items=items.slice().sort((x,y)=>_dx.sort==='hard'?x.pct-y.pct||x.no-y.no:x.no-y.no);
+    const tag=p=>p<40?['Susah','red']:p<70?['Sederhana','amber']:['Mudah','green'];
+    itemHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+      <select style="padding:7px 10px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--bg2);font-size:12px;font-family:var(--font);color:var(--text);max-width:100%" onchange="dxSet('entry',this.value)">${entries.map(x=>`<option value="${dxEsc(x.key)}" ${x.key===_dx.entry?'selected':''}>${dxEsc(x.label)}</option>`).join('')}</select>
+      <select style="padding:7px 10px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--bg2);font-size:12px;font-family:var(--font);color:var(--text)" onchange="dxSet('sort',this.value)"><option value="hard" ${_dx.sort==='hard'?'selected':''}>Paling susah dulu</option><option value="no" ${_dx.sort==='no'?'selected':''}>Ikut nombor soalan</option></select>
+      <span class="badge teal">Purata ${avgOk}%</span><span class="badge ${hard?'red':'green'}">${hard} soalan susah (&lt;40%)</span></div>
+      <div style="max-height:380px;overflow:auto"><table class="dx-tbl"><thead>${items[0]&&items[0].kind==='parts'?'<tr><th style="width:70px">Soalan</th><th>Purata markah</th><th style="width:90px">Markah penuh</th><th style="width:60px">Maks</th><th>Dapat sifar</th><th style="width:90px">Tahap</th></tr>':'<tr><th style="width:54px">Soalan</th><th>Peratus betul</th><th style="width:78px">Betul</th><th style="width:70px">Kunci</th><th>Salah paling popular</th><th style="width:90px">Tahap</th></tr>'}</thead><tbody>
+      ${items.map(i=>{const t=tag(i.pct);if(i.kind==='parts')return`<tr><td style="font-weight:600">${dxEsc(i.label)}${i.text?`<div style="font-size:10px;color:var(--text3);font-weight:400">${dxEsc(i.text)}</div>`:''}</td>
+        <td><div style="display:flex;align-items:center;gap:8px"><div style="flex:1">${dxBar(i.pct,i.pct<40?'var(--red)':i.pct<70?'var(--amber)':'var(--green)')}</div><span style="font-family:var(--mono);width:78px;text-align:right">${fmtN(i.avgMark)}/${fmtN(i.max)} · ${i.pct}%</span></div></td>
+        <td style="font-family:var(--mono)">${i.ok}/${i.n}</td><td style="font-family:var(--mono)">${fmtN(i.max)}</td>
+        <td>${i.zero?`<b>${i.zero}</b> <span style="color:var(--text3)">pelajar</span>`:'<span style="color:var(--text3)">—</span>'}</td>
+        <td><span class="badge ${t[1]}">${t[0]}</span></td></tr>`;
+        return`<tr><td style="font-weight:600">${i.label}</td>
+        <td title="${dxEsc(i.text)}"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1">${dxBar(i.pct,i.pct<40?'var(--red)':i.pct<70?'var(--amber)':'var(--green)')}</div><span style="font-family:var(--mono);width:36px;text-align:right">${i.pct}%</span></div>${i.text?`<div style="font-size:10px;color:var(--text3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px">${dxEsc(i.text)}</div>`:''}</td>
+        <td style="font-family:var(--mono)">${i.ok}/${i.n}</td><td><span class="badge gray" style="font-family:var(--mono)">${dxEsc(i.key)}</span></td>
+        <td>${i.top?`<b>${dxEsc(i.top.opt)}</b> <span style="color:var(--text3)">(${i.top.c} pelajar)</span>`:'<span style="color:var(--text3)">—</span>'}${i.blank?` <span style="color:var(--text3)">· ${i.blank} tak jawab</span>`:''}</td>
+        <td><span class="badge ${t[1]}">${t[0]}</span></td></tr>`}).join('')}</tbody></table></div>`;
+    var hardest=items.slice().sort((x,y)=>x.pct-y.pct)[0];
+  }
+
+  // ── insight strip
+  const withAvg=aggs.filter(g=>g.avg!==null).sort((x,y)=>x.avg-y.avg);
+  const ins=[];
+  if(withAvg.length)ins.push(`📉 Penilaian paling lemah: <b>${dxEsc(withAvg[0].title)}</b> (purata ${Math.round(withAvg[0].avg)}%)`);
+  if(withAvg.length>1)ins.push(`📈 Paling kukuh: <b>${dxEsc(withAvg[withAvg.length-1].title)}</b> (${Math.round(withAvg[withAvg.length-1].avg)}%)`);
+  if(typeof hardest!=='undefined'&&hardest)ins.push(`❓ Soalan paling susah: <b>${dxEsc(hardest.label)}</b> (${hardest.pct}%${hardest.kind==='parts'?' purata markah':' betul'})`);
+  if(risk)ins.push(`⚠ <b>${risk}</b> pelajar di bawah 50% setakat ini`);
+
+  aEl.innerHTML=(ins.length?`<div class="dx-insight">${ins.map(x=>`<span>${x}</span>`).join('')}</div>`:'')+`
+    <div class="dx-grid">
+      <div class="dx-card"><h3>Taburan gred</h3><div class="sub">Skala UPSI · dikira setakat markah yang ada · ${scored.length} pelajar</div>${distHTML}</div>
+      <div class="dx-card"><h3>Purata ikut penilaian</h3><div class="sub">Peratus markah purata · tuding untuk terendah dan tertinggi</div>${aggHTML}</div>
+    </div>
+    <div class="dx-grid">
+      <div class="dx-card"><h3>Pelajar perlu perhatian</h3><div class="sub">8 terendah di bawah 60% setakat ini</div>${riskHTML}</div>
+      <div class="dx-card"><h3>Perbandingan semester</h3><div class="sub">Purata markah setiap subjek, semester semasa dan arkib</div>${cmpHTML}</div>
+    </div>
+    <div class="dx-card" style="margin-bottom:12px"><h3>Analisis soalan</h3><div class="sub">Soalan mana paling ramai salah dan jawapan salah yang paling popular</div>${itemHTML}</div>`;
 }
 
 function renderRecentSubs(){
@@ -2550,7 +2846,8 @@ function renderGradebook(subject){
     <span class="badge ${_okSplit?'green':'red'}">Coursework ${fmtN(_cwAll)}/${CW_TOTAL}% · Final ${fmtN(_finAll)}/${FINAL_TOTAL}%</span>
     ${_okSplit?'':`<span style="color:var(--red)">⚠ Berat tak ikut 60/40 — betulkan di Edit Structure</span>`}
     <span style="color:var(--text3)">Markah dikira setakat yang ada · skala gred UPSI</span>
-    <button class="btn-sm" style="margin-left:auto" onclick="openMarksImport()">⬆ Import markah</button>
+    <button class="btn-sm" style="margin-left:auto" onclick="openPartMarks()">Markah per soalan</button>
+    <button class="btn-sm" onclick="openMarksImport()">⬆ Import markah</button>
     <button class="btn-sm" onclick="openGradeScaleEditor()">Skala gred</button>
   </div>`;
 
@@ -4048,6 +4345,9 @@ function archiveCurrentSemester(note){
     scores:JSON.parse(JSON.stringify(DB.scores)),
     sessions:JSON.parse(JSON.stringify(DB.sessions)),
     submissions:JSON.parse(JSON.stringify(DB.submissions)),
+    mcqChecks:JSON.parse(JSON.stringify(DB.mcqChecks||{})),
+    partDefs:JSON.parse(JSON.stringify(DB.partDefs||{})),
+    partScores:JSON.parse(JSON.stringify(DB.partScores||{})),
     QDB:{
       quizzes:JSON.parse(JSON.stringify(QDB.quizzes)),
       submissions:JSON.parse(JSON.stringify(QDB.submissions)),
@@ -4071,6 +4371,9 @@ function switchToNewSemester(newSem, newSubjects, newSubjectNames){
   DB.sessions=[];
   DB.submissions=[];
   DB.proformas=[];
+  DB.mcqChecks={};
+  DB.partDefs={};
+  DB.partScores={};
   QDB.quizzes=[];
   QDB.submissions=[];
   QDB.students={};
@@ -4957,6 +5260,143 @@ function applyMarksImport(){
   renderDashboardSummary();
   if(typeof autoSave==='function')autoSave();
   toast('✓ '+rows.length+' markah disimpan');
+}
+
+
+/* ── Per-question marks (for item analysis) ── */
+let _pm={aid:'',defs:[],marks:{}};
+function openPartMarks(){
+  const subj=gradebookSubject||getLecturerSubjects()[0];
+  const as=DB.assessments.filter(a=>a.subject===subj);
+  if(!as.length){toast('Tiada item penilaian untuk subjek ini');return;}
+  document.getElementById('pm-assess').innerHTML=as.map(a=>`<option value="${a.id}">${subj} · ${a.title} (/${a.maxScore})</option>`).join('');
+  document.getElementById('pm-overwrite').checked=false;
+  document.getElementById('pm-paste').value='';
+  openModal('modal-part-marks');
+  // default to Mid-Term if present
+  const mid=as.find(a=>/mid|test|ujian/i.test(a.title));
+  const first=mid?mid.id:as[0].id;
+  document.getElementById('pm-assess').value=first;
+  pmLoad(first);
+}
+function pmLoad(aid){
+  _pm.aid=aid;
+  const defs=(DB.partDefs||{})[aid];
+  _pm.defs=defs&&defs.length?JSON.parse(JSON.stringify(defs)):[];
+  _pm.marks=JSON.parse(JSON.stringify((DB.partScores||{})[aid]||{}));
+  pmRenderDefs();pmRenderGrid();
+}
+function pmAdd(){_pm.defs.push({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),label:'Q'+(_pm.defs.length+1),max:1,topic:''});pmRenderDefs();pmRenderGrid();}
+function pmDel(id){
+  const has=Object.values(_pm.marks).some(m=>m&&m[id]!==undefined&&m[id]!=='');
+  if(has){toast('Soalan ini sudah ada markah pelajar — kosongkan markah dahulu jika mahu padam');return;}
+  _pm.defs=_pm.defs.filter(d=>d.id!==id);pmRenderDefs();pmRenderGrid();
+}
+function pmSetDef(id,f,v){
+  const d=_pm.defs.find(x=>x.id===id);if(!d)return;
+  d[f]=f==='max'?(parseFloat(v)||0):v;
+  pmCheck();
+  if(f==='max'||f==='label')pmRenderGrid();
+}
+function pmCheck(){
+  const a=getAssessment(_pm.aid);const el=document.getElementById('pm-check');if(!a||!el)return;
+  const sum=_pm.defs.reduce((x,d)=>x+(parseFloat(d.max)||0),0);
+  const ok=Math.abs(sum-a.maxScore)<0.001;
+  el.innerHTML=`<span style="color:${ok?'var(--green)':'var(--red)'}">Jumlah soalan ${fmtN(sum)} / ${a.maxScore}${ok?' ✓':' — tak sama dengan markah maksimum item'}</span>`;
+}
+function pmRenderDefs(){
+  const inp='padding:6px 6px;border:0.5px solid var(--border);border-radius:var(--radius);font-size:12px;background:var(--bg2);color:var(--text);box-sizing:border-box;width:100%';
+  document.getElementById('pm-defs').innerHTML=(_pm.defs.length?`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px">`+_pm.defs.map(d=>`<div style="display:grid;grid-template-columns:62px 1fr 56px 28px;gap:4px;align-items:center">
+      <input value="${dxEsc(d.label)}" style="${inp}" title="Nama soalan" onchange="pmSetDef('${d.id}','label',this.value)"/>
+      <input value="${dxEsc(d.topic||'')}" placeholder="topik (cth. Thevenin)" style="${inp}" onchange="pmSetDef('${d.id}','topic',this.value)"/>
+      <input type="number" min="0" step="0.5" value="${d.max}" style="${inp};text-align:center;font-family:var(--mono)" title="Markah maksimum" onchange="pmSetDef('${d.id}','max',this.value)"/>
+      <button class="btn-sm danger" style="padding:3px 6px" onclick="pmDel('${d.id}')">✕</button></div>`).join('')+`</div>`:'<div class="text-sm" style="color:var(--text3);margin-bottom:6px">Belum ada soalan. Tekan "+ Soalan" untuk mula (cth. A1 /1, A2 /1 ... B1(a) /3).</div>')
+    +`<button class="btn-sm" style="margin-top:8px" onclick="pmAdd()">+ Soalan</button>`;
+  pmCheck();
+}
+function pmRenderGrid(){
+  const a=getAssessment(_pm.aid);if(!a)return;
+  const students=getSortedStudents(a.subject);
+  const el=document.getElementById('pm-grid');
+  if(!_pm.defs.length){el.innerHTML='<div class="dx-empty">Tambah soalan dahulu.</div>';return;}
+  const inp='width:54px;padding:4px 3px;border:0.5px solid var(--border);border-radius:6px;text-align:center;font-family:var(--mono);font-size:12px;background:var(--bg2);color:var(--text)';
+  el.innerHTML=`<table class="dx-tbl"><thead><tr><th style="position:sticky;left:0;z-index:2">Pelajar</th>${_pm.defs.map(d=>`<th style="text-align:center">${dxEsc(d.label)}<div style="font-weight:400">/${fmtN(d.max)}</div></th>`).join('')}<th style="text-align:center">Jumlah</th><th style="text-align:center">Gradebook</th></tr></thead><tbody>`+
+  students.map(st=>{
+    const m=_pm.marks[st.matric]||{};
+    return`<tr><td style="white-space:nowrap;position:sticky;left:0;background:var(--bg2)"><span style="font-family:var(--mono);font-size:11px">${dxEsc(st.matric)}</span> ${dxEsc(String(st.name).split(' ').slice(0,2).join(' '))}</td>`+
+      _pm.defs.map(d=>`<td style="text-align:center"><input type="number" min="0" max="${d.max}" step="0.5" value="${m[d.id]!==undefined&&m[d.id]!==''?m[d.id]:''}" style="${inp}" onchange="pmSetMark('${st.matric}','${d.id}',this.value)"/></td>`).join('')+
+      `<td style="text-align:center;font-weight:600" id="pm-tot-${st.matric}">${pmTotalText(st.matric)}</td>`+
+      `<td style="text-align:center;color:var(--text3)" id="pm-gb-${st.matric}">${pmGbText(st.matric,a)}</td></tr>`;
+  }).join('')+`</tbody></table>`;
+}
+function pmTotal(matric){
+  const m=_pm.marks[matric]||{};let t=0,n=0;
+  _pm.defs.forEach(d=>{const v=m[d.id];if(v!==undefined&&v!==''&&v!==null){t+=parseFloat(v)||0;n++;}});
+  return{t,n,all:n===_pm.defs.length&&n>0};
+}
+function pmTotalText(matric){const r=pmTotal(matric);return r.n?fmtN(r.t)+(r.all?'':'*'):'—'}
+function pmGbText(matric,a){const v=getScore(matric,a.id);return v===null||v===undefined?'—':v}
+function pmSetMark(matric,pid,val){
+  const d=_pm.defs.find(x=>x.id===pid);
+  if(!_pm.marks[matric])_pm.marks[matric]={};
+  if(val===''){delete _pm.marks[matric][pid];}
+  else{let v=parseFloat(val);if(isNaN(v)||v<0)v=0;if(d&&v>d.max){v=d.max;toast('Markah dihadkan kepada maksimum '+d.max);}_pm.marks[matric][pid]=v;}
+  const a=getAssessment(_pm.aid);
+  const t=document.getElementById('pm-tot-'+matric);if(t)t.textContent=pmTotalText(matric);
+}
+function pmPaste(){
+  const a=getAssessment(_pm.aid);if(!a||!_pm.defs.length){toast('Tetapkan soalan dahulu');return;}
+  const valid=new Set(getSortedStudents(a.subject).map(s=>s.matric.toUpperCase()));
+  let filled=0,bad=0;
+  document.getElementById('pm-paste').value.split(/\r?\n/).forEach(line=>{
+    if(!line.trim())return;
+    const toks=(line.includes('\t')?line.split('\t'):line.split(/[;,]/)).map(t=>t.trim());
+    const i=toks.findIndex(t=>/^[A-Za-z]\d{6,}$/.test(t));
+    if(i<0)return;
+    const matric=toks[i].toUpperCase();
+    const st=getSortedStudents(a.subject).find(s=>s.matric.toUpperCase()===matric);
+    if(!st){bad++;return;}
+    const nums=toks.slice(i+1);
+    _pm.marks[st.matric]=_pm.marks[st.matric]||{};
+    _pm.defs.forEach((d,k)=>{
+      const raw=nums[k];
+      if(raw===undefined||raw==='')return;
+      const v=parseFloat(raw);
+      if(!isNaN(v)&&v>=0){_pm.marks[st.matric][d.id]=Math.min(v,d.max);}
+    });
+    filled++;
+  });
+  pmRenderGrid();
+  toast(filled?`✓ ${filled} pelajar diisi${bad?' · '+bad+' matric tak dijumpai':''}`:'Tiada baris dikenali');
+}
+function pmSave(){
+  const a=getAssessment(_pm.aid);if(!a)return;
+  if(!_pm.defs.length){toast('Tiada soalan untuk disimpan');return;}
+  DB.partDefs=DB.partDefs||{};DB.partScores=DB.partScores||{};
+  DB.partDefs[a.id]=JSON.parse(JSON.stringify(_pm.defs));
+  const clean={};
+  Object.keys(_pm.marks).forEach(m=>{
+    const row={};_pm.defs.forEach(d=>{const v=_pm.marks[m][d.id];if(v!==undefined&&v!==''&&v!==null)row[d.id]=v;});
+    if(Object.keys(row).length)clean[m]=row;
+  });
+  DB.partScores[a.id]=clean;
+  const sumMax=_pm.defs.reduce((x,d)=>x+(parseFloat(d.max)||0),0)||1;
+  const overwrite=document.getElementById('pm-overwrite').checked;
+  let wrote=0,kept=0,partial=0;
+  Object.keys(clean).forEach(m=>{
+    const r=pmTotal(m);
+    if(!r.all){partial++;return;}
+    const total=Math.round(r.t/sumMax*a.maxScore*100)/100;
+    const ex=getScore(m,a.id);
+    const has=ex!==null&&ex!==undefined&&ex!=='';
+    if(!has||(overwrite&&parseFloat(ex)!==total)){setScore(m,a.id,total);wrote++;}
+    else if(parseFloat(ex)!==total)kept++;
+  });
+  closeModal('modal-part-marks');
+  renderGradebook(gradebookSubject);
+  renderDashboardSummary();
+  if(typeof autoSave==='function')autoSave();
+  toast(`✓ Disimpan · ${wrote} jumlah ke Gradebook${kept?` · ${kept} dilangkau (sudah ada markah berbeza)`:''}${partial?` · ${partial} belum lengkap`:''}`);
 }
 
 /* Grade-scale editor */
