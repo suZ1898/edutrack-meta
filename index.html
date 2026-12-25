@@ -416,8 +416,10 @@
           <div id="student-bulk-bar" style="display:none;align-items:center;gap:10px;padding:10px 14px;background:var(--blue-bg);border-bottom:0.5px solid var(--blue-light)">
             <span style="font-size:13px;font-weight:500;color:var(--blue)" id="student-bulk-count">0 selected</span>
             <div style="margin-left:auto;display:flex;gap:8px">
-              <button class="btn-sm" onclick="bulkEnrol('DCE3043')">+ Enrol DCE3043</button>
-              <button class="btn-sm" onclick="bulkEnrol('DCE3013')">+ Enrol DCE3013</button>
+              <span id="bulk-enrol-btns" style="display:contents">
+                <button class="btn-sm" onclick="bulkEnrol('DCE3043')">+ Enrol DCE3043</button>
+                <button class="btn-sm" onclick="bulkEnrol('DCE3013')">+ Enrol DCE3013</button>
+              </span>
               <button class="btn-sm danger" onclick="bulkDelete()">Delete Selected</button>
               <button class="btn-sm" onclick="clearStudentSelection()">✕ Clear</button>
             </div>
@@ -1552,142 +1554,17 @@ const DB = {
   // {id, semester, subjects, subjectRegistry, archivedAt, students, assessments, scores, sessions, submissions, QDB}
   semesterArchives: [],
 
+  // Student records and class lists are deliberately NOT baked into this file:
+  // they are loaded from the cloud (Google Sheets) or the lecturer's own saved data.
+  // Baked-in rosters from earlier semesters caused stale enrolments on student devices
+  // and exposed real names/matric numbers in the public page source.
   classLists: {
-    'DCE3043': [
-      {matric:'D20241110416',name:'NURATIQAH BINTI ZAINAL ’ABIDIN',le:4,classGroup:'AT11'},
-      {matric:'D20241110421',name:'AHMAD BUQHARI HAKIMI BIN AZURI',le:4,classGroup:'AT11'},
-      {matric:'D20241110433',name:'NUR FATINAH ANATI BINTI OTHMAN',le:3,classGroup:'AT11'},
-      {matric:'D20241110470',name:'FATIMAH AZZAHARAH BINTI JAMIL FAISAL',le:4,classGroup:'AT11'},
-      {matric:'D20241110528',name:'SITI ZULAIKHA BINTI MOHD RAZALI',le:4,classGroup:'AT12'},
-      {matric:'D20241110959',name:'NUR SYAIDA BINTI KASIM',le:4,classGroup:'AT20'},
-      {matric:'D20241110960',name:'FAQIH BIN ISAHAK UDIN',le:4,classGroup:'AT20'},
-      {matric:'D20241110962',name:'NURUL IZZAH BINTI AZMAN',le:4,classGroup:'AT20'},
-      {matric:'D20241110982',name:'NUR AMIERA NAJIHAH BINTI CHIK ALWI',le:4,classGroup:'AT20'},
-      {matric:'D20241110984',name:'RAZRIN ROHAIYU BINTI RAZALI',le:4,classGroup:'AT20'},
-      {matric:'D20241110993',name:'AELIA QAMAREENA BINTI MOHAMAD HISHAMUDDIN',le:4,classGroup:'AT20'},
-      {matric:'D20241110995',name:'NUR HAMIZAH BINTI MOHD YUSOF',le:4,classGroup:'AT20'},
-      {matric:'D20241110996',name:'MUHAMMAD ADAM HAIQAL BIN NARAHAN',le:4,classGroup:'AT20'},
-      {matric:'D20241110997',name:'NUR BIZANAITUL NISDA BINTI BASRI',le:4,classGroup:'AT20'},
-      {matric:'D20241110998',name:'NUR DINI BATRISYIA BINTI MAZLAN',le:4,classGroup:'AT20'},
-      {matric:'D20241111008',name:'NAZHUL HAYAH BINTI ABDUL RAHMAN',le:4,classGroup:'AT20'},
-      {matric:'D20241111013',name:'DANISHA SOFEA BINTI BADIRUL ISHAM',le:4,classGroup:'AT20'},
-      {matric:'D20241111020',name:'NURAIN NABILA BINTI MASKURA @ SABRI',le:4,classGroup:'AT20'},
-      {matric:'D20241111027',name:'MUHAMMAD ATIF AFNAN BIN MOHD HATTA',le:4,classGroup:'AT20'},
-      {matric:'D20241111036',name:'NUR QAMARINA BINTI AHMAD FATDHLY',le:4,classGroup:'AT20'},
-      {matric:'D20241111408',name:'MUHAMMAD NUR NAIM BIN SABRI',le:4,classGroup:'AT21'},
-      {matric:'D20241112884',name:'LIYANA AFIQAH BINTI MAHADI',le:4,classGroup:'AT18'},
-      {matric:'D20241112911',name:'IRSYAD ILHAM BIN MUHAMMAD RADIN SAIFULLAH',le:4,classGroup:'AT18'},
-      {matric:'D20241112936',name:'MUHAMMAD AKMAL FARHAN BIN ISMAIL',le:4,classGroup:'AT46'},
-      {matric:'D20241114117',name:'LOW HONG YUN',le:4,classGroup:'AT20'},
-      {matric:'D20241114123',name:'LIM HUEY LI',le:4,classGroup:'AT20'},
-      {matric:'D202411290865',name:'HAFIZ FOO'},
-    ],
-    'DCE3013': [
-      {matric:'D20222105193',name:'SITI KAMILAH BINTI ABDUL KADIR',le:7,classGroup:'AT19'},
-      {matric:'D20231106518',name:'SITI NOOR AISYAH BINTI NOOR YAZID',le:6,classGroup:'AT20'},
-      {matric:'D20231106614',name:'MCCHRIZ TANDAT ANAK MCNAIR',le:6,classGroup:'AT22'},
-      {matric:'D20231106615',name:'ASMAZOEL AIZIZIE BIN AFRIEZUL',le:6,classGroup:'AT22'},
-      {matric:'D20231106616',name:'ELDAA YANA INSON',le:6,classGroup:'AT22'},
-      {matric:'D20231106617',name:'JACQLYNN JICUE ANAK QUAT',le:6,classGroup:'AT22'},
-      {matric:'D20231106618',name:'MIFZAL MUQRI BIN MUSLIM',le:6,classGroup:'AT22'},
-      {matric:'D20231106619',name:'AHMAD KHUZAIMIE IDHAM BIN MOHD KHAIRUL ANUAR',le:6,classGroup:'AT22'},
-      {matric:'D20231106621',name:'AFIQ NAJMI BIN ZAIDI',le:6,classGroup:'AT22'},
-      {matric:'D20231106623',name:'ABDUL HADI BIN HASNI',le:6,classGroup:'AT22'},
-      {matric:'D20231106626',name:'MUHAMMAD ALFAIZAL BIN HALIM',le:6,classGroup:'AT22'},
-      {matric:'D20231106629',name:'NUR NADIA BINTI KAMAL ARIFFIN',le:6,classGroup:'AT22'},
-      {matric:'D20231106630',name:'MUHAMMAD ZARIF ADHA BIN ZAINAL',le:6,classGroup:'AT22'},
-      {matric:'D20231106633',name:'NGU JIE NING',le:6,classGroup:'AT22'},
-      {matric:'D20231106636',name:'WIANIBISCO GEORGE',le:6,classGroup:'AT22'},
-      {matric:'D20231107566',name:'AIMAN AFIFI BIN IBRAHIM',le:6,classGroup:'AT14'},
-      {matric:'D20231107571',name:'MUHAMMAD FARID AMRI BIN ZULKARNAIN',le:6,classGroup:'AT14'},
-      {matric:'D20231107572',name:'RAJA MUHAMMAD SHAH BIN RAJA AHMAD SHAH',le:6,classGroup:'AT14'},
-      {matric:'D20231107573',name:'ATIF BIN ARIFF',le:6,classGroup:'AT14'},
-      {matric:'D20231107585',name:'MUHAMMAD HAZIMUDDIN BIN HAZLI',le:6,classGroup:'AT14'},
-      {matric:'D20231107593',name:'ZULAMRI BIN ZULKIPLE',le:6,classGroup:'AT14'},
-      {matric:'D20231107684',name:'RABIATUL MAISARAH BINTI ROSLI',le:6,classGroup:'AT11'},
-      {matric:'D20231107707',name:'AMIRA NATASYA BINTI ROSMAN',le:6,classGroup:'AT11'},
-      {matric:'D20231109141',name:'MUHAMMAD FATHI FIRDAUS BIN RUSLEE',le:6,classGroup:'AT22'},
-      {matric:'D20231109143',name:'MUHAMMAD RAZIN BIN RISHAM',le:6,classGroup:'AT22'},
-      {matric:'D20231109144',name:'CHARLIE CHEE PHAIE ZHENG',le:6,classGroup:'AT22'},
-      {matric:'D20231109145',name:'JEVON JACKSON',le:6,classGroup:'AT22'},
-      {matric:'D20231109148',name:'MOHD FERHAD BIN JOHARI',le:6,classGroup:'AT22'},
-      {matric:'D20231109149',name:'IRFAN NAFIZ BIN HAFITZ',le:6,classGroup:'AT22'},
-      {matric:'D20231109151',name:'ZUL FANNANI MIZRA BIN MOHD TAMIZI',le:6,classGroup:'AT22'},
-      {matric:'D20241110548',name:'NOORNEDZEAIN BINTI SANI',le:4,classGroup:'AT12'},
-      {matric:'D20241110558',name:'SITI NUR BALQIS BINTI MD DARUS',le:4,classGroup:'AT12'},
-      {matric:'D20241111663',name:'JOSLEY ANAK MECCO',le:4,classGroup:'AT22'},
-      {matric:'D20241114438',name:'NAZERRY DENNIS',le:4,classGroup:'AT63'},
-      {matric:'D20241114450',name:'FERVIN KEN',le:4,classGroup:'AT63'},
-      {matric:'D20241114457',name:'HERCULES ROBERIO PELIMON',le:3,classGroup:'AT63'},
-      {matric:'D202411290865',name:'HAFIZ FOO'},
-    ],
+    'DCE3043': [],
+    'DCE3013': [],
+    'DCE3053': [],
   },
 
-  students: [
-    {matric:'D20241110416',name:'NURATIQAH BINTI ZAINAL ’ABIDIN',subjects:['DCE3043'],le:4,classGroup:'AT11'},
-    {matric:'D20241110421',name:'AHMAD BUQHARI HAKIMI BIN AZURI',subjects:['DCE3043'],le:4,classGroup:'AT11'},
-    {matric:'D20241110433',name:'NUR FATINAH ANATI BINTI OTHMAN',subjects:['DCE3043'],le:3,classGroup:'AT11'},
-    {matric:'D20241110470',name:'FATIMAH AZZAHARAH BINTI JAMIL FAISAL',subjects:['DCE3043'],le:4,classGroup:'AT11'},
-    {matric:'D20241110528',name:'SITI ZULAIKHA BINTI MOHD RAZALI',subjects:['DCE3043'],le:4,classGroup:'AT12'},
-    {matric:'D20241110959',name:'NUR SYAIDA BINTI KASIM',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241110960',name:'FAQIH BIN ISAHAK UDIN',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241110962',name:'NURUL IZZAH BINTI AZMAN',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241110982',name:'NUR AMIERA NAJIHAH BINTI CHIK ALWI',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241110984',name:'RAZRIN ROHAIYU BINTI RAZALI',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241110993',name:'AELIA QAMAREENA BINTI MOHAMAD HISHAMUDDIN',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241110995',name:'NUR HAMIZAH BINTI MOHD YUSOF',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241110996',name:'MUHAMMAD ADAM HAIQAL BIN NARAHAN',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241110997',name:'NUR BIZANAITUL NISDA BINTI BASRI',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241110998',name:'NUR DINI BATRISYIA BINTI MAZLAN',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241111008',name:'NAZHUL HAYAH BINTI ABDUL RAHMAN',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241111013',name:'DANISHA SOFEA BINTI BADIRUL ISHAM',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241111020',name:'NURAIN NABILA BINTI MASKURA @ SABRI',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241111027',name:'MUHAMMAD ATIF AFNAN BIN MOHD HATTA',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241111036',name:'NUR QAMARINA BINTI AHMAD FATDHLY',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241111408',name:'MUHAMMAD NUR NAIM BIN SABRI',subjects:['DCE3043'],le:4,classGroup:'AT21'},
-    {matric:'D20241112884',name:'LIYANA AFIQAH BINTI MAHADI',subjects:['DCE3043'],le:4,classGroup:'AT18'},
-    {matric:'D20241112911',name:'IRSYAD ILHAM BIN MUHAMMAD RADIN SAIFULLAH',subjects:['DCE3043'],le:4,classGroup:'AT18'},
-    {matric:'D20241112936',name:'MUHAMMAD AKMAL FARHAN BIN ISMAIL',subjects:['DCE3043'],le:4,classGroup:'AT46'},
-    {matric:'D20241114117',name:'LOW HONG YUN',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20241114123',name:'LIM HUEY LI',subjects:['DCE3043'],le:4,classGroup:'AT20'},
-    {matric:'D20222105193',name:'SITI KAMILAH BINTI ABDUL KADIR',subjects:['DCE3013'],le:7,classGroup:'AT19'},
-    {matric:'D20231106518',name:'SITI NOOR AISYAH BINTI NOOR YAZID',subjects:['DCE3013'],le:6,classGroup:'AT20'},
-    {matric:'D20231106614',name:'MCCHRIZ TANDAT ANAK MCNAIR',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106615',name:'ASMAZOEL AIZIZIE BIN AFRIEZUL',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106616',name:'ELDAA YANA INSON',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106617',name:'JACQLYNN JICUE ANAK QUAT',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106618',name:'MIFZAL MUQRI BIN MUSLIM',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106619',name:'AHMAD KHUZAIMIE IDHAM BIN MOHD KHAIRUL ANUAR',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106621',name:'AFIQ NAJMI BIN ZAIDI',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106623',name:'ABDUL HADI BIN HASNI',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106626',name:'MUHAMMAD ALFAIZAL BIN HALIM',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106629',name:'NUR NADIA BINTI KAMAL ARIFFIN',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106630',name:'MUHAMMAD ZARIF ADHA BIN ZAINAL',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106633',name:'NGU JIE NING',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231106636',name:'WIANIBISCO GEORGE',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231107566',name:'AIMAN AFIFI BIN IBRAHIM',subjects:['DCE3013'],le:6,classGroup:'AT14'},
-    {matric:'D20231107571',name:'MUHAMMAD FARID AMRI BIN ZULKARNAIN',subjects:['DCE3013'],le:6,classGroup:'AT14'},
-    {matric:'D20231107572',name:'RAJA MUHAMMAD SHAH BIN RAJA AHMAD SHAH',subjects:['DCE3013'],le:6,classGroup:'AT14'},
-    {matric:'D20231107573',name:'ATIF BIN ARIFF',subjects:['DCE3013'],le:6,classGroup:'AT14'},
-    {matric:'D20231107585',name:'MUHAMMAD HAZIMUDDIN BIN HAZLI',subjects:['DCE3013'],le:6,classGroup:'AT14'},
-    {matric:'D20231107593',name:'ZULAMRI BIN ZULKIPLE',subjects:['DCE3013'],le:6,classGroup:'AT14'},
-    {matric:'D20231107684',name:'RABIATUL MAISARAH BINTI ROSLI',subjects:['DCE3013'],le:6,classGroup:'AT11'},
-    {matric:'D20231107707',name:'AMIRA NATASYA BINTI ROSMAN',subjects:['DCE3013'],le:6,classGroup:'AT11'},
-    {matric:'D20231109141',name:'MUHAMMAD FATHI FIRDAUS BIN RUSLEE',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231109143',name:'MUHAMMAD RAZIN BIN RISHAM',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231109144',name:'CHARLIE CHEE PHAIE ZHENG',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231109145',name:'JEVON JACKSON',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231109148',name:'MOHD FERHAD BIN JOHARI',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231109149',name:'IRFAN NAFIZ BIN HAFITZ',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20231109151',name:'ZUL FANNANI MIZRA BIN MOHD TAMIZI',subjects:['DCE3013'],le:6,classGroup:'AT22'},
-    {matric:'D20241110548',name:'NOORNEDZEAIN BINTI SANI',subjects:['DCE3013'],le:4,classGroup:'AT12'},
-    {matric:'D20241110558',name:'SITI NUR BALQIS BINTI MD DARUS',subjects:['DCE3013'],le:4,classGroup:'AT12'},
-    {matric:'D20241111663',name:'JOSLEY ANAK MECCO',subjects:['DCE3013'],le:4,classGroup:'AT22'},
-    {matric:'D20241114438',name:'NAZERRY DENNIS',subjects:['DCE3013'],le:4,classGroup:'AT63'},
-    {matric:'D20241114450',name:'FERVIN KEN',subjects:['DCE3013'],le:4,classGroup:'AT63'},
-    {matric:'D20241114457',name:'HERCULES ROBERIO PELIMON',subjects:['DCE3013'],le:3,classGroup:'AT63'},
-    {matric:'D202411290865',name:'HAFIZ FOO',subjects:['DCE3043']},
-  ],
+  students: [],
 
   assessments: [
     // DCE3043 — Analogue Electronics (from Pro Forma A252)
@@ -1764,6 +1641,12 @@ function refreshAllSubjectDropdowns(){
       el.innerHTML=getSubjectOptionsHTML(cur||getLecturerSubjects()[0]);
     }
   });
+  // Bulk-enrol buttons follow the lecturer's current subject list (e.g. DCE3053 this semester)
+  const bulkWrap=document.getElementById('bulk-enrol-btns');
+  if(bulkWrap&&getLecturerSubjects().length){
+    bulkWrap.innerHTML=getLecturerSubjects().map(code=>
+      `<button class="btn-sm" onclick="bulkEnrol('${code}')">+ Enrol ${code}</button>`).join('');
+  }
   // Refresh attendance seg buttons
   renderAttendanceSegs();
 }
@@ -1860,15 +1743,14 @@ function doLogin(){
   const errEl=document.getElementById('login-err');
   errEl.style.display='none';
 
-  // Try login with current local data first
+  // Try login with current local data first.
+  // Returns true only when login succeeded. A missing ID OR a subject that is not in the
+  // local record both fall through to the cloud refresh below, because the local copy may be
+  // stale (old baked-in/seed data or an old localStorage copy from a previous semester).
   const tryLogin=()=>{
     const st=DB.students.find(s=>s.matric===id);
     if(!st)return false;
-    if(!st.subjects.includes(pw)){
-      errEl.textContent='Subject code "'+pw+'" is not enrolled for this student. Enrolled: '+(st.subjects.join(', ')||'none');
-      errEl.style.display='block';
-      return true; // found student but wrong subject — no retry needed
-    }
+    if(!st.subjects.includes(pw))return false;
     DB.currentRole='student';
     DB.currentStudent=st.matric;
     DB.activeSubject=pw;
@@ -1884,26 +1766,31 @@ function doLogin(){
   // First attempt with local data
   if(tryLogin())return;
 
-  // ID not found locally — maybe cloud hasn't loaded yet (slow internet on first visit)
-  // Show "fetching..." and retry after pulling from cloud
+  // Not found, or subject not enrolled in the local copy — pull the latest data from the cloud
+  // and check again before showing any error.
+  const showFinalError=(cloudOk)=>{
+    errEl.style.color='';
+    const st=DB.students.find(s=>s.matric===id);
+    let msg;
+    if(!st) msg='Matric number "'+id+'" not found. Please check and try again.';
+    else msg='Subject code "'+pw+'" is not enrolled for this student. Enrolled: '+(st.subjects.join(', ')||'none');
+    if(!cloudOk) msg+=' (Could not reach the server — check your internet connection and try again.)';
+    errEl.textContent=msg;
+    errEl.style.display='block';
+  };
   if(getCloudUrl()){
     errEl.textContent='⏳ Fetching latest data... please wait.';
     errEl.style.display='block';
     errEl.style.color='var(--accent,#7c3aed)';
-    cloudLoad(false).then(()=>{
-      errEl.style.color='';
-      if(!tryLogin()){
-        errEl.textContent='Matric number "'+id+'" not found. Please check and try again.';
-        errEl.style.display='block';
-      }
+    cloudLoad(false).then(ok=>{
+      if(tryLogin()){errEl.style.display='none';errEl.style.color='';return;}
+      showFinalError(ok!==false);
     }).catch(()=>{
-      errEl.style.color='';
-      errEl.textContent='Matric number "'+id+'" not found. Please check and try again.';
-      errEl.style.display='block';
+      if(tryLogin()){errEl.style.display='none';errEl.style.color='';return;}
+      showFinalError(false);
     });
   } else {
-    errEl.textContent='Matric number "'+id+'" not found. Please check and try again.';
-    errEl.style.display='block';
+    showFinalError(true);
   }
 }
 
@@ -3092,7 +2979,7 @@ function parseImportRows(rows,filename){
     `<strong>${importRows.length}</strong> students`+
     (programs.length?' · '+programs.map(g=>`<span class="badge blue" style="font-family:var(--mono);font-size:10px;margin-left:3px">${g}</span>`).join(''):'')+
     ` — <span style="color:var(--green)">${valid.length} new</span>`+
-    (dups.length?`, <span style="color:var(--amber)">${dups.length} duplicate(s) will be skipped</span>`:'');
+    (dups.length?`, <span style="color:var(--amber)">${dups.length} existing (subject/class will be updated)</span>`:'');
 
   document.getElementById('import-preview-tbody').innerHTML=importRows.map(r=>`
     <tr class="${r.isDup?'import-row-dup':'import-row-ok'}">
@@ -3106,14 +2993,14 @@ function parseImportRows(rows,filename){
           ${r.hasSubjectCols&&r.subjects.includes('DCE3013')?`<span class="badge teal" style="font-size:10px">DCE3013</span>`:''}
         </div>
       </td>
-      <td>${r.isDup?`<span class="badge amber">Duplicate — skip</span>`:`<span class="badge green">Ready</span>`}</td>
+      <td>${r.isDup?`<span class="badge amber">Existing — update</span>`:`<span class="badge green">New</span>`}</td>
     </tr>`).join('');
 
   document.getElementById('import-drop-label').innerHTML=`<p style="font-size:13px;font-weight:500;color:var(--green)">✓ ${filename}</p><span style="font-size:11px;color:var(--text3)">Click to choose a different file</span>`;
   document.getElementById('import-preview-wrap').style.display='block';
   const btn=document.getElementById('import-confirm-btn');
-  btn.disabled=valid.length===0;
-  btn.style.opacity=valid.length===0?'0.5':'1';
+  btn.disabled=importRows.length===0;
+  btn.style.opacity=importRows.length===0?'0.5':'1';
 
   // If file has subject columns, hide the subject dropdown since it's determined by the file
   const subjField=document.getElementById('import-subject');
@@ -3134,7 +3021,9 @@ function clearImport(){
 }
 
 function confirmImport(){
-  const toAdd=importRows.filter(r=>!r.isDup);
+  const toAdd=importRows; // new students are added; existing ones get the new subject/class merged in
+  const newCount=importRows.filter(r=>!r.isDup).length;
+  const updatedCount=importRows.length-newCount;
   const subjDropdown=document.getElementById('import-subject');
   const autoFromFile=subjDropdown&&subjDropdown.dataset.autoFromFile==='1';
   const selVal=subjDropdown?subjDropdown.value:'DCE3043';
@@ -3151,9 +3040,11 @@ function confirmImport(){
     const existing=getStudent(r.matric);
     if(existing){
       subjects.forEach(s=>{if(!existing.subjects.includes(s))existing.subjects.push(s);});
+      existing.name=r.name||existing.name;
       existing.classGroup=r.classGroup||existing.classGroup;
       existing.le=r.le||existing.le;
       existing.program=r.program||existing.program;
+      if(!DB.scores[r.matric])DB.scores[r.matric]={};
     } else {
       DB.students.push({matric:r.matric,name:r.name,subjects:[...subjects],le:r.le,classGroup:r.classGroup,program:r.program});
       DB.scores[r.matric]={};
@@ -3171,7 +3062,7 @@ function confirmImport(){
   // Reset subject dropdown visibility
   if(subjDropdown){subjDropdown.parentElement.style.display='block';delete subjDropdown.dataset.autoFromFile;}
   const subjLabel=autoFromFile?'subjects from file':selVal==='BOTH'?'DCE3043 & DCE3013':selVal;
-  toast(`✓ ${toAdd.length} student${toAdd.length!==1?'s':''} imported into ${subjLabel}`);
+  toast(`✓ ${newCount} new, ${updatedCount} updated — ${subjLabel}`);
   renderStudents();
 }
 
