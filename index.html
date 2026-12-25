@@ -1266,6 +1266,27 @@
   </div>
 </div>
 
+<!-- IMPORT MARKS MODAL -->
+<div class="modal-overlay" id="modal-import-marks">
+  <div class="modal" style="max-width:760px">
+    <div class="modal-header"><h3>Import Markah</h3><button class="modal-close" onclick="closeModal('modal-import-marks')">✕</button></div>
+    <p class="text-sm" style="margin-bottom:10px">Tampal dari Excel/CSV atau muat naik fail. Setiap baris: matric dan markah (lajur lain diabaikan). Padanan ikut matric.</p>
+    <div class="field"><label>Item penilaian</label><select id="imp-assess" onchange="previewMarksImport()"></select></div>
+    <div class="field"><label>Tampal data (matric, markah)</label>
+      <textarea id="imp-text" rows="6" placeholder="D20221103776&#9;39&#10;D20231106554&#9;40" style="width:100%;box-sizing:border-box;font-family:var(--mono);font-size:12px;padding:8px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--bg2);color:var(--text)" oninput="previewMarksImport()"></textarea></div>
+    <div style="display:flex;gap:10px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+      <span class="text-sm">atau fail:</span>
+      <input type="file" accept=".csv,.xlsx,.xls,.txt" onchange="onMarksFile(this.files[0])"/>
+      <label style="font-size:12px;margin-left:auto"><input type="checkbox" id="imp-overwrite" onchange="previewMarksImport()"/> Timpa markah sedia ada yang berbeza</label>
+    </div>
+    <div id="imp-preview" style="max-height:260px;overflow:auto"></div>
+    <div class="modal-footer">
+      <button class="btn-sm" onclick="closeModal('modal-import-marks')">Batal</button>
+      <button class="btn-sm primary" id="imp-apply" onclick="applyMarksImport()" disabled style="opacity:.5">Simpan markah</button>
+    </div>
+  </div>
+</div>
+
 <!-- GRADE SCALE MODAL -->
 <div class="modal-overlay" id="modal-grade-scale">
   <div class="modal" style="max-width:440px">
@@ -2529,7 +2550,8 @@ function renderGradebook(subject){
     <span class="badge ${_okSplit?'green':'red'}">Coursework ${fmtN(_cwAll)}/${CW_TOTAL}% · Final ${fmtN(_finAll)}/${FINAL_TOTAL}%</span>
     ${_okSplit?'':`<span style="color:var(--red)">⚠ Berat tak ikut 60/40 — betulkan di Edit Structure</span>`}
     <span style="color:var(--text3)">Markah dikira setakat yang ada · skala gred UPSI</span>
-    <button class="btn-sm" style="margin-left:auto" onclick="openGradeScaleEditor()">Skala gred</button>
+    <button class="btn-sm" style="margin-left:auto" onclick="openMarksImport()">⬆ Import markah</button>
+    <button class="btn-sm" onclick="openGradeScaleEditor()">Skala gred</button>
   </div>`;
 
   // Build header — two rows like the screenshot
@@ -4847,6 +4869,94 @@ function copyProformaFrom(){
   _proformaRows=src.map((a,i)=>({id:'prow_cp'+i+'_'+Date.now(),name:a.title,nameMs:a.titleMs||'',type:a.type,maxScore:a.maxScore||100,percentage:parseFloat(a.weight)||0,cat:assessCat(a),group:a.group||''}));
   renderProformaRows();
   toast('✓ Struktur disalin ('+src.length+' item) — ubah markah maksimum/berat, kemudian Apply');
+}
+
+/* ── Import marks (paste / CSV / Excel), matched by matric ── */
+let _impRows=[];
+function openMarksImport(){
+  const subj=gradebookSubject||getLecturerSubjects()[0];
+  const as=DB.assessments.filter(a=>a.subject===subj);
+  if(!as.length){toast('Tiada item penilaian — sediakan di Edit Structure dahulu');return;}
+  document.getElementById('imp-assess').innerHTML=as.map(a=>`<option value="${a.id}">${subj} · ${a.title} (/${a.maxScore})</option>`).join('');
+  document.getElementById('imp-text').value='';
+  document.getElementById('imp-overwrite').checked=false;
+  _impRows=[];
+  document.getElementById('imp-preview').innerHTML='';
+  setImpApply(0);
+  openModal('modal-import-marks');
+}
+function setImpApply(n){
+  const b=document.getElementById('imp-apply');
+  b.disabled=n===0;b.style.opacity=n===0?'.5':'1';
+  b.textContent=n?`Simpan ${n} markah`:'Simpan markah';
+}
+function onMarksFile(file){
+  if(!file)return;
+  if(typeof XLSX==='undefined'){toast('Pustaka Excel tak dimuatkan — tampal data terus');return;}
+  const r=new FileReader();
+  r.onload=e=>{
+    try{
+      const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+      document.getElementById('imp-text').value=rows.map(x=>x.join('\t')).join('\n');
+      previewMarksImport();
+    }catch(err){toast('Tak dapat baca fail: '+err.message);}
+  };
+  r.readAsArrayBuffer(file);
+}
+function parseMarksText(txt){
+  const out=[];
+  String(txt||'').split(/\r?\n/).forEach(line=>{
+    if(!line.trim())return;
+    const toks=(line.includes('\t')?line.split('\t'):line.split(/[;,]/)).map(t=>t.trim()).filter(t=>t!=='');
+    const matric=toks.find(t=>/^[A-Za-z]\d{6,}$/.test(t));
+    if(!matric)return; // header or junk line
+    const nums=toks.filter(t=>t!==matric&&/^-?\d+(\.\d+)?$/.test(t));
+    out.push({matric:matric.toUpperCase(),mark:nums.length?parseFloat(nums[nums.length-1]):null});
+  });
+  return out;
+}
+function previewMarksImport(){
+  const subj=gradebookSubject||getLecturerSubjects()[0];
+  const aid=document.getElementById('imp-assess').value;
+  const a=getAssessment(aid);
+  if(!a)return;
+  const overwrite=document.getElementById('imp-overwrite').checked;
+  const students=getSortedStudents(subj);
+  const byMatric={};students.forEach(st=>byMatric[st.matric.toUpperCase()]=st);
+  const parsed=parseMarksText(document.getElementById('imp-text').value);
+  _impRows=parsed.map(p=>{
+    const st=byMatric[p.matric];
+    let status,apply=false;
+    const ex=st?getScore(st.matric,aid):null;
+    const has=ex!==null&&ex!==undefined&&ex!=='';
+    if(!st)status='notfound';
+    else if(p.mark===null)status='nomark';
+    else if(p.mark<0||p.mark>a.maxScore)status='over';
+    else if(!has){status='new';apply=true;}
+    else if(parseFloat(ex)===p.mark)status='same';
+    else{status='diff';apply=overwrite;}
+    return{...p,st,ex:has?ex:null,status,apply};
+  });
+  const label={new:['Baru','green'],same:['Sama','gray'],diff:[overwrite?'Ditimpa':'Berbeza — dilangkau','amber'],notfound:['Matric tak dijumpai','red'],over:['Melebihi /'+a.maxScore,'red'],nomark:['Tiada markah','red']};
+  const n=_impRows.filter(r=>r.apply).length;
+  const cnt=k=>_impRows.filter(r=>r.status===k).length;
+  document.getElementById('imp-preview').innerHTML=_impRows.length?
+    `<div class="text-sm" style="margin-bottom:6px">${n} akan disimpan · ${cnt('same')} sama · ${cnt('diff')} berbeza · ${cnt('notfound')+cnt('over')+cnt('nomark')} bermasalah</div>
+    <table style="border-collapse:collapse;width:100%;font-size:12px"><tr style="background:var(--bg3)"><th style="padding:5px 8px;text-align:left">Matric</th><th style="padding:5px 8px;text-align:left">Nama</th><th style="padding:5px 8px">Sedia ada</th><th style="padding:5px 8px">Baru</th><th style="padding:5px 8px;text-align:left">Status</th></tr>`+
+    _impRows.map(r=>`<tr><td style="padding:4px 8px;border-top:0.5px solid var(--border);font-family:var(--mono)">${r.matric}</td><td style="padding:4px 8px;border-top:0.5px solid var(--border)">${r.st?r.st.name:'—'}</td><td style="padding:4px 8px;border-top:0.5px solid var(--border);text-align:center">${r.ex===null?'—':r.ex}</td><td style="padding:4px 8px;border-top:0.5px solid var(--border);text-align:center;font-weight:600">${r.mark===null?'—':r.mark}</td><td style="padding:4px 8px;border-top:0.5px solid var(--border)"><span class="badge ${label[r.status][1]}">${label[r.status][0]}</span></td></tr>`).join('')+`</table>`
+    :'<p class="text-sm" style="color:var(--text3)">Belum ada baris dikenali (perlu matric seperti D20221103776 dan markah).</p>';
+  setImpApply(n);
+}
+function applyMarksImport(){
+  const aid=document.getElementById('imp-assess').value;
+  const rows=_impRows.filter(r=>r.apply&&r.st);
+  rows.forEach(r=>setScore(r.st.matric,aid,r.mark));
+  closeModal('modal-import-marks');
+  renderGradebook(gradebookSubject);
+  renderDashboardSummary();
+  if(typeof autoSave==='function')autoSave();
+  toast('✓ '+rows.length+' markah disimpan');
 }
 
 /* Grade-scale editor */
