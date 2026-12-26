@@ -102,6 +102,17 @@
   .dx-col .n{font-size:11px;font-weight:600;margin-bottom:3px}
   .dx-col .g{font-size:11px;color:var(--text2);margin-top:6px;font-weight:600}
   .dx-empty{font-size:12px;color:var(--text3);padding:14px 0;text-align:center}
+  .dx-pie text{font-family:var(--font)}
+  .dx-slice{transition:transform .18s ease,filter .18s ease;cursor:pointer;transform-origin:100px 100px}
+  .dx-slice:hover{transform:scale(1.09);filter:brightness(1.1)}
+  .dx-slice.sel{transform:scale(1.09);stroke:#1a1a1a;stroke-width:2}
+  .dx-legend{display:grid;grid-template-columns:repeat(2,minmax(110px,1fr));gap:4px 14px;font-size:12px;flex:1;min-width:230px}
+  .dx-leg{display:flex;align-items:center;gap:7px;padding:4px 8px;border-radius:8px;cursor:pointer;transition:background .15s}
+  .dx-leg:hover{background:var(--bg3)}
+  .dx-leg.sel{background:var(--blue-bg);font-weight:600}
+  .dx-leg.zero{opacity:.35;cursor:default}
+  .dx-leg i{width:10px;height:10px;border-radius:50%;flex:none}
+  .dx-leg b{margin-left:auto;font-family:var(--mono);font-weight:600}
   .dx-tbl{width:100%;border-collapse:collapse;font-size:12px}
   .dx-tbl th{text-align:left;font-size:11px;color:var(--text3);font-weight:600;padding:6px 8px;border-bottom:0.5px solid var(--border);position:sticky;top:0;background:var(--bg2)}
   .dx-tbl td{padding:7px 8px;border-bottom:0.5px solid var(--border);vertical-align:middle}
@@ -1319,7 +1330,7 @@
 <div class="modal-overlay" id="modal-import-marks">
   <div class="modal" style="max-width:760px">
     <div class="modal-header"><h3>Import Markah</h3><button class="modal-close" onclick="closeModal('modal-import-marks')">✕</button></div>
-    <p class="text-sm" style="margin-bottom:10px">Tampal dari Excel/CSV atau muat naik fail. Setiap baris: matric dan markah (lajur lain diabaikan). Padanan ikut matric.</p>
+    <p class="text-sm" style="margin-bottom:10px">Tampal dari Excel/CSV atau muat naik fail. Setiap baris: matric, nama (pilihan), kemudian markah. Nombor <b>pertama</b> selepas matric digunakan; lajur selepasnya diabaikan.</p>
     <div class="field"><label>Item penilaian</label><select id="imp-assess" onchange="previewMarksImport()"></select></div>
     <div class="field"><label>Tampal data (matric, markah)</label>
       <textarea id="imp-text" rows="6" placeholder="D20221103776&#9;39&#10;D20231106554&#9;40" style="width:100%;box-sizing:border-box;font-family:var(--mono);font-size:12px;padding:8px;border:0.5px solid var(--border);border-radius:var(--radius);background:var(--bg2);color:var(--text)" oninput="previewMarksImport()"></textarea></div>
@@ -2200,7 +2211,8 @@ function renderDashboardSummary(){
 
 
 /* ═══════════ DASHBOARD (analytics) ═══════════ */
-let _dx={subject:'ALL',scope:'cur',entry:'',sort:'hard'};
+let _dx={subject:'ALL',scope:'cur',entry:'',sort:'hard',grade:null};
+let _dxPie={counts:{},total:0,sel:null,scale:[]};
 function dxEsc(v){return String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function dxCol(p){return p>=70?'var(--green)':p>=50?'var(--amber)':'var(--red)'}
 function dxBar(p,col){return`<div class="dx-bar"><div class="dx-fill" style="width:${Math.max(0,Math.min(100,p))}%;background:${col||dxCol(p)}"></div></div>`}
@@ -2265,36 +2277,39 @@ function dxEntries(sets){
   });
   return out;
 }
-function dxAnalyse(e){
+function dxAnalyse(e,keep){
+  keep=keep||(()=>true);
   const items=[];
   if(e.type==='parts'){
     e.defs.forEach((d,i)=>{
-      const vals=[];Object.keys(e.sc).forEach(m=>{const v=e.sc[m][d.id];if(v!==undefined&&v!==''&&v!==null)vals.push(parseFloat(v)||0);});
-      const max=parseFloat(d.max)||0;
-      const n=vals.length;
+      const vals=[];Object.keys(e.sc).forEach(m=>{if(!keep(m))return;const v=e.sc[m][d.id];if(v!==undefined&&v!==''&&v!==null)vals.push(parseFloat(v)||0);});
+      const max=parseFloat(d.max)||0,n=vals.length;
       const avgPct=n&&max?vals.reduce((x,y)=>x+y,0)/n/max*100:0;
-      const full=vals.filter(v=>v>=max).length,zero=vals.filter(v=>v<=0).length;
-      items.push({kind:'parts',no:i+1,label:d.label||('Q'+(i+1)),text:d.topic||'',max,ok:full,zero,n,pct:Math.round(avgPct),key:fmtN(max),avgMark:n?vals.reduce((x,y)=>x+y,0)/n:0,top:null,blank:0});
+      items.push({kind:'parts',no:i+1,label:d.label||('Q'+(i+1)),text:d.topic||'',max,ok:vals.filter(v=>v>=max).length,zero:vals.filter(v=>v<=0).length,n,pct:Math.round(avgPct),key:fmtN(max),avgMark:n?vals.reduce((x,y)=>x+y,0)/n:0,top:null,blank:0});
     });
-    return items;
+    return n0(items);
   }
   if(e.type==='mcq'){
     const key=e.rec.key||{};
+    const rows=e.rec.rows.filter(r=>keep(r.matric));
+    if(!rows.length)return[];
     Object.keys(key).map(Number).sort((x,y)=>x-y).forEach(q=>{
       let ok=0,blank=0;const wrong={};
-      e.rec.rows.forEach(r=>{
+      rows.forEach(r=>{
         const v=(r.answers||{})[q];
         if(v===undefined||v===null||v==='')blank++;
         else if(v===key[q])ok++;
         else wrong[v]=(wrong[v]||0)+1;
       });
       const top=Object.entries(wrong).sort((x,y)=>y[1]-x[1])[0];
-      items.push({no:q,label:'Q'+q,text:'',key:key[q],ok,n:e.n,blank,pct:Math.round(ok/e.n*100),top:top?{opt:top[0],c:top[1]}:null});
+      items.push({no:q,label:'Q'+q,text:'',key:key[q],ok,n:rows.length,blank,pct:Math.round(ok/rows.length*100),top:top?{opt:top[0],c:top[1]}:null});
     });
   } else {
+    const subs=e.subs.filter(x=>keep(x.matric));
+    if(!subs.length)return[];
     e.quiz.questions.filter(q=>q.type==='mcq').forEach((qs,i)=>{
       let ok=0,blank=0;const wrong={};
-      e.subs.forEach(sub=>{
+      subs.forEach(sub=>{
         const v=(sub.answers||{})[qs.id];
         if(v===undefined||v===null||v==='')blank++;
         else if(v===qs.correct)ok++;
@@ -2302,10 +2317,25 @@ function dxAnalyse(e){
       });
       const top=Object.entries(wrong).sort((x,y)=>y[1]-x[1])[0];
       const L=n=>String.fromCharCode(65+Number(n));
-      items.push({no:i+1,label:'Q'+(i+1),text:qs.text||'',key:L(qs.correct),ok,n:e.n,blank,pct:Math.round(ok/e.n*100),top:top?{opt:L(top[0]),c:top[1]}:null});
+      items.push({no:i+1,label:'Q'+(i+1),text:qs.text||'',key:L(qs.correct),ok,n:subs.length,blank,pct:Math.round(ok/subs.length*100),top:top?{opt:L(top[0]),c:top[1]}:null});
     });
   }
   return items;
+}
+function n0(items){return items.some(i=>i.n>0)?items:[]}
+
+/* donut chart helpers */
+function dxPickGrade(g){
+  if(g&&!(_dxPie.counts[g]>0))return;
+  _dx.grade=(!g||_dx.grade===g)?null:g;
+  renderDashboardPro();
+}
+function dxPieHover(g){
+  const c1=document.getElementById('dx-pc1'),c2=document.getElementById('dx-pc2');
+  if(!c1||!c2)return;
+  const gg=g||_dxPie.sel;
+  if(gg){const n=_dxPie.counts[gg]||0;c1.textContent=gg;c2.textContent=n+' pelajar · '+(_dxPie.total?Math.round(n/_dxPie.total*100):0)+'%';}
+  else{c1.textContent=_dxPie.total;c2.textContent='pelajar dinilai';}
 }
 
 function renderDashboardPro(){
@@ -2326,7 +2356,13 @@ function renderDashboardPro(){
   const lbl=document.getElementById('dash-semester-label');
   const sets=dxSets();
   if(lbl)lbl.textContent=(_dx.scope==='all'?'Semua semester':sets[0]?sets[0].label:'')+' · '+(_dx.subject==='ALL'?'semua subjek':_dx.subject);
-  const rows=dxRows(sets);
+  const rowsAll=dxRows(sets);
+  const scoredAll=rowsAll.filter(r=>r.pct!==null);
+  const countsAll={};scoredAll.forEach(r=>{const g=gradeRow(r.pct).grade;countsAll[g]=(countsAll[g]||0)+1;});
+  if(_dx.grade&&!countsAll[_dx.grade])_dx.grade=null;
+  const rows=_dx.grade?rowsAll.filter(r=>r.pct!==null&&gradeRow(r.pct).grade===_dx.grade):rowsAll;
+  const selKeys=new Set(rows.map(r=>r.ds.id+'|'+r.subj+'|'+r.matric));
+  const passes=(ds,subj,m)=>!_dx.grade||selKeys.has(ds.id+'|'+subj+'|'+m);
   const scored=rows.filter(r=>r.pct!==null);
   const avg=scored.length?scored.reduce((x,r)=>x+r.pct,0)/scored.length:null;
   const pass=scored.filter(r=>r.pct>=50).length;
@@ -2335,7 +2371,7 @@ function renderDashboardPro(){
   // assessment aggregate (by subject+title)
   const aggMap=new Map();
   sets.forEach(ds=>dxSubjectsOf(ds).forEach(subj=>{
-    const stud=ds.students.filter(s=>(s.subjects||[]).includes(subj));
+    const stud=ds.students.filter(s=>(s.subjects||[]).includes(subj)&&passes(ds,subj,s.matric));
     ds.assessments.filter(a=>a.subject===subj).forEach(a=>{
       const k=subj+'|'+a.title;
       if(!aggMap.has(k))aggMap.set(k,{subj,title:a.title,w:a.weight,max:a.maxScore,pcts:[],N:0});
@@ -2355,13 +2391,31 @@ function renderDashboardPro(){
     ['Item dinilai',aggs.length?doneItems+'/'+aggs.length:'—','var(--amber)',pending?pending+' penyerahan menunggu markah':'tiada penyerahan menunggu']
   ].map(([l,v,c,d])=>`<div class="dx-kpi" style="--c:${c}"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join('');
 
-  // ── grade distribution
+  // ── grade distribution (donut, click to filter)
   const scale=getGradeScale().slice().sort((a,b)=>b.min-a.min);
-  const counts={};scale.forEach(r=>counts[r.grade]=0);
-  scored.forEach(r=>{const g=gradeRow(r.pct).grade;counts[g]=(counts[g]||0)+1;});
-  const mx=Math.max(1,...Object.values(counts));
-  const gradeCol=g=>{const r=scale.find(x=>x.grade===g);return r&&r.gp>=3.5?'var(--green)':r&&r.gp>=2?'var(--amber)':'var(--red)'};
-  const distHTML=scored.length?`<div class="dx-cols">${scale.map(r=>`<div class="dx-col"><div class="n">${counts[r.grade]||''}</div><div class="b" style="height:${Math.round((counts[r.grade]||0)/mx*120)}px;background:${gradeCol(r.grade)};opacity:${counts[r.grade]?1:.18}"></div><div class="g">${dxEsc(r.grade)}</div></div>`).join('')}</div>`:'<div class="dx-empty">Belum ada markah untuk dikira.</div>';
+  const nG=scale.length,totalG=scoredAll.length;
+  const covA=totalG?scoredAll.reduce((x,r)=>x+r.assessed,0)/totalG:0,covAll=totalG?scoredAll.reduce((x,r)=>x+r.all,0)/totalG:0;
+  const covPct=covAll>0?Math.min(100,covA/covAll*100):0;
+  const covHTML=totalG?(covPct<99.5
+    ?`<div style="background:#fff7e6;border:1px solid #f0d9a8;border-radius:8px;padding:8px 10px;margin:6px 0 4px;font-size:12px;color:#8a5a00"><b>Gred sementara</b> — dikira daripada item yang sudah dimarkahkan sahaja: <b>${fmtN(Math.round(covA*10)/10)}%</b> daripada <b>${fmtN(Math.round(covAll*10)/10)}%</b> markah keseluruhan (${Math.round(covPct)}% siap). Gred akan berubah apabila Lab, Tutorial dan Final dimasukkan.<div style="height:5px;background:#f3e3bd;border-radius:3px;margin-top:6px"><div style="height:5px;width:${Math.round(covPct)}%;background:#d9972b;border-radius:3px"></div></div></div>`
+    :`<div style="background:#e8f5ec;border:1px solid #bfe0c9;border-radius:8px;padding:8px 10px;margin:6px 0 4px;font-size:12px;color:#1f6b3a"><b>Gred muktamad</b> — semua item sudah dimarkahkan.</div>`):'';
+  const colOf=i=>`hsl(${Math.round(125-125*i/Math.max(1,nG-1))},55%,42%)`;
+  _dxPie={counts:countsAll,total:totalG,sel:_dx.grade,scale};
+  const arcPath=(a0,a1,R,r)=>{const P=(a,rad)=>[(100+rad*Math.sin(a)).toFixed(2),(100-rad*Math.cos(a)).toFixed(2)];const[x0,y0]=P(a0,R),[x1,y1]=P(a1,R),[x2,y2]=P(a1,r),[x3,y3]=P(a0,r);const lg=(a1-a0)>Math.PI?1:0;return`M${x0},${y0} A${R},${R} 0 ${lg} 1 ${x1},${y1} L${x2},${y2} A${r},${r} 0 ${lg} 0 ${x3},${y3} Z`};
+  let ang=0;
+  const slices=totalG?scale.map((g,i)=>{
+    const c=countsAll[g.grade]||0;if(!c)return'';
+    const a0=ang,a1=ang+c/totalG*2*Math.PI;ang=a1;
+    const d=c===totalG?arcPath(0,Math.PI,80,48)+arcPath(Math.PI,2*Math.PI,80,48):arcPath(a0,a1,80,48);
+    return`<path class="dx-slice ${_dx.grade===g.grade?'sel':''}" d="${d}" fill="${colOf(i)}" stroke="#fff" stroke-width="1.5" onmouseenter="dxPieHover('${g.grade}')" onmouseleave="dxPieHover('')" onclick="dxPickGrade('${g.grade}')"><title>${dxEsc(g.grade)}: ${c} pelajar</title></path>`;
+  }).join(''):'';
+  const sel0=_dx.grade;
+  const distHTML=totalG?`<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+    <svg class="dx-pie" viewBox="0 0 200 200" style="width:220px;height:220px;flex:none;overflow:visible">${slices}
+      <text id="dx-pc1" x="100" y="102" text-anchor="middle" font-size="28" font-weight="600" fill="#1a1a1a" pointer-events="none">${sel0?dxEsc(sel0):totalG}</text>
+      <text id="dx-pc2" x="100" y="120" text-anchor="middle" font-size="10" fill="#9a9a9a" pointer-events="none">${sel0?(countsAll[sel0]||0)+' pelajar · '+Math.round((countsAll[sel0]||0)/totalG*100)+'%':'pelajar dinilai'}</text></svg>
+    <div class="dx-legend">${scale.map((g,i)=>{const c=countsAll[g.grade]||0;return`<div class="dx-leg ${c?'':'zero'} ${_dx.grade===g.grade?'sel':''}" onclick="dxPickGrade('${g.grade}')" onmouseenter="${c?`dxPieHover('${g.grade}')`:''}" onmouseleave="dxPieHover('')"><i style="background:${colOf(i)}"></i>${dxEsc(g.grade)}<b>${c}</b></div>`}).join('')}</div>
+  </div>${_dx.grade?`<div style="margin-top:10px"><button class="btn-sm" onclick="dxPickGrade('')">✕ Kosongkan penapis gred ${dxEsc(_dx.grade)}</button></div>`:''}`:'<div class="dx-empty">Belum ada markah untuk dikira.</div>';
 
   // ── per assessment
   const aggHTML=aggs.length?aggs.map(g=>`<div class="dx-row" title="${g.n} daripada ${g.N} pelajar ada markah${g.min!==null?' · terendah '+g.min.toFixed(0)+'% · tertinggi '+g.max2.toFixed(0)+'%':''}">
@@ -2381,7 +2435,7 @@ function renderDashboardPro(){
     const subs=[...subjSet].filter(c=>_dx.subject==='ALL'||c===_dx.subject);
     const blocks=all.map(ds=>{
       const lines=subs.map(subj=>{
-        const stu=ds.students.filter(s=>(s.subjects||[]).includes(subj));
+        const stu=ds.students.filter(s=>(s.subjects||[]).includes(subj)&&passes(ds,subj,s.matric));
         const ps=stu.map(s=>dxCompute(ds,s.matric,subj).pct).filter(v=>v!==null);
         if(!ps.length)return'';
         const a=ps.reduce((x,y)=>x+y,0)/ps.length;
@@ -2402,7 +2456,7 @@ function renderDashboardPro(){
   } else {
     if(!entries.some(e=>e.key===_dx.entry))_dx.entry=entries[0].key;
     const e=entries.find(x=>x.key===_dx.entry);
-    let items=dxAnalyse(e);
+    let items=dxAnalyse(e,m=>passes(e.ds,e.subj,m));
     const avgOk=items.length?Math.round(items.reduce((x,i)=>x+i.pct,0)/items.length):0;
     const hard=items.filter(i=>i.pct<40).length;
     items=items.slice().sort((x,y)=>_dx.sort==='hard'?x.pct-y.pct||x.no-y.no:x.no-y.no);
@@ -2421,13 +2475,14 @@ function renderDashboardPro(){
         <td title="${dxEsc(i.text)}"><div style="display:flex;align-items:center;gap:8px"><div style="flex:1">${dxBar(i.pct,i.pct<40?'var(--red)':i.pct<70?'var(--amber)':'var(--green)')}</div><span style="font-family:var(--mono);width:36px;text-align:right">${i.pct}%</span></div>${i.text?`<div style="font-size:10px;color:var(--text3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:340px">${dxEsc(i.text)}</div>`:''}</td>
         <td style="font-family:var(--mono)">${i.ok}/${i.n}</td><td><span class="badge gray" style="font-family:var(--mono)">${dxEsc(i.key)}</span></td>
         <td>${i.top?`<b>${dxEsc(i.top.opt)}</b> <span style="color:var(--text3)">(${i.top.c} pelajar)</span>`:'<span style="color:var(--text3)">—</span>'}${i.blank?` <span style="color:var(--text3)">· ${i.blank} tak jawab</span>`:''}</td>
-        <td><span class="badge ${t[1]}">${t[0]}</span></td></tr>`}).join('')}</tbody></table></div>`;
+        <td><span class="badge ${t[1]}">${t[0]}</span></td></tr>`}).join('')}</tbody></table></div>${items.length?'':'<div class="dx-empty">Tiada skrip untuk pelajar yang ditapis.</div>'}`;
     var hardest=items.slice().sort((x,y)=>x.pct-y.pct)[0];
   }
 
   // ── insight strip
   const withAvg=aggs.filter(g=>g.avg!==null).sort((x,y)=>x.avg-y.avg);
   const ins=[];
+  if(_dx.grade)ins.unshift(`🔎 Ditapis: gred <b>${dxEsc(_dx.grade)}</b> (${scored.length} pelajar) — klik bahagian yang sama atau butang kosongkan untuk batalkan`);
   if(withAvg.length)ins.push(`📉 Penilaian paling lemah: <b>${dxEsc(withAvg[0].title)}</b> (purata ${Math.round(withAvg[0].avg)}%)`);
   if(withAvg.length>1)ins.push(`📈 Paling kukuh: <b>${dxEsc(withAvg[withAvg.length-1].title)}</b> (${Math.round(withAvg[withAvg.length-1].avg)}%)`);
   if(typeof hardest!=='undefined'&&hardest)ins.push(`❓ Soalan paling susah: <b>${dxEsc(hardest.label)}</b> (${hardest.pct}%${hardest.kind==='parts'?' purata markah':' betul'})`);
@@ -2435,7 +2490,7 @@ function renderDashboardPro(){
 
   aEl.innerHTML=(ins.length?`<div class="dx-insight">${ins.map(x=>`<span>${x}</span>`).join('')}</div>`:'')+`
     <div class="dx-grid">
-      <div class="dx-card"><h3>Taburan gred</h3><div class="sub">Skala UPSI · dikira setakat markah yang ada · ${scored.length} pelajar</div>${distHTML}</div>
+      <div class="dx-card"><h3>Taburan gred sementara</h3><div class="sub">Skala UPSI · ${totalG} pelajar · <b>klik satu bahagian untuk menapis seluruh dashboard</b></div>${covHTML}${distHTML}</div>
       <div class="dx-card"><h3>Purata ikut penilaian</h3><div class="sub">Peratus markah purata · tuding untuk terendah dan tertinggi</div>${aggHTML}</div>
     </div>
     <div class="dx-grid">
@@ -5215,7 +5270,7 @@ function parseMarksText(txt){
     const matric=toks.find(t=>/^[A-Za-z]\d{6,}$/.test(t));
     if(!matric)return; // header or junk line
     const nums=toks.filter(t=>t!==matric&&/^-?\d+(\.\d+)?$/.test(t));
-    out.push({matric:matric.toUpperCase(),mark:nums.length?parseFloat(nums[nums.length-1]):null});
+    out.push({matric:matric.toUpperCase(),mark:nums.length?parseFloat(nums[0]):null}); // first number after matric
   });
   return out;
 }
